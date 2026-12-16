@@ -44,6 +44,13 @@ type GitHub struct {
 	perms      map[int64]map[string]string
 	appPerms   map[string]string // what the app asks of installations
 	Created    []map[string]any  // the body of every repository created
+	ids        map[string]int64  // repo → GitHub's id
+	renamed    map[string]string // a repository's old name → its current one
+	readOnly   map[string]bool   // repositories the user can't push to
+	suspended  map[int64]bool    // installations
+	branches   map[string]string // "repo@branch" → what the branch is called now; every repository has main
+	failures   map[string]int    // path → how many more requests get a 502
+	MintedRead []string          // the repositories of read-only installation tokens
 }
 
 // basePerms are an installation's permissions unless SetAccount says otherwise.
@@ -60,8 +67,9 @@ func NewGitHub(t testing.TB) *GitHub {
 	g := &GitHub{Key: key, ClientID: "Iv1.fake", installs: map[string]int64{}, userCan: map[int64]bool{},
 		public: map[string]bool{}, userTokens: map[string]bool{}, tokenUser: map[string]string{}, refresh: map[string]bool{},
 		pulls: map[string]map[string]any{}, checks: map[string]map[string]any{}, PullReads: map[string]int{}, accounts: map[int64][2]string{},
-		perms: map[int64]map[string]string{}, appPerms: basePerms}
-	srv := httptest.NewServer(g.handler(t))
+		perms: map[int64]map[string]string{}, appPerms: basePerms, ids: map[string]int64{}, renamed: map[string]string{},
+		readOnly: map[string]bool{}, suspended: map[int64]bool{}, branches: map[string]string{}, failures: map[string]int{}}
+	srv := httptest.NewServer(g.flaky(g.handler(t)))
 	t.Cleanup(srv.Close)
 	g.URL = srv.URL
 	return g
@@ -73,6 +81,96 @@ func (g *GitHub) Install(repo string, id int64, userCan bool) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	g.installs[repo], g.userCan[id] = id, userCan
+}
+
+// Rename renames a repository; its old name redirects to it.
+func (g *GitHub) Rename(from, to string) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.ids[to] = g.id(from)
+	if id, ok := g.installs[from]; ok {
+		g.installs[to] = id
+	}
+	g.public[to], g.readOnly[to], g.renamed[from] = g.public[from], g.readOnly[from], to
+	delete(g.installs, from)
+	delete(g.public, from)
+	delete(g.ids, from)
+}
+
+// ID is GitHub's id for a repository.
+func (g *GitHub) ID(repo string) int64 {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.id(repo)
+}
+
+func (g *GitHub) id(repo string) int64 {
+	if g.ids[repo] == 0 {
+		g.n++
+		g.ids[repo] = int64(1000 + g.n)
+	}
+	return g.ids[repo]
+}
+
+// SetReadOnly says the user can read repo but not push to it.
+func (g *GitHub) SetReadOnly(repo string) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.readOnly[repo] = true
+}
+
+// Suspend suspends an installation: its repositories can't be listed.
+func (g *GitHub) Suspend(id int64) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.suspended[id] = true
+}
+
+// SetBranch adds a branch to repo, now called current.
+func (g *GitHub) SetBranch(repo, branch, current string) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.branches[repo+"@"+branch] = current
+}
+
+// Fail makes the next n requests for path fail with a 502.
+func (g *GitHub) Fail(path string, n int) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.failures[path] = n
+}
+
+// flaky fails the requests Fail named, and follows renames as GitHub does:
+// by redirecting to where the repository is now.
+func (g *GitHub) flaky(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		g.mu.Lock()
+		fail := g.failures[r.URL.Path] > 0
+		if fail {
+			g.failures[r.URL.Path]--
+		}
+		to := ""
+		for from, now := range g.renamed {
+			if rest, ok := strings.CutPrefix(r.URL.Path, "/repos/"+from); ok && (rest == "" || rest[0] == '/') {
+				to = "/repos/" + now + rest
+			}
+		}
+		g.mu.Unlock()
+		switch {
+		case fail:
+			w.WriteHeader(http.StatusBadGateway)
+		case to != "":
+			http.Redirect(w, r, to, http.StatusTemporaryRedirect)
+		default:
+			next.ServeHTTP(w, r)
+		}
+	})
+}
+
+// sees reports whether the user can see repo.
+func (g *GitHub) sees(repo string) bool {
+	id, installed := g.installs[repo]
+	return g.public[repo] || (installed && g.userCan[id])
 }
 
 // SetAccount says which account installation id is on, a User or an
@@ -217,9 +315,13 @@ func (g *GitHub) handler(t testing.TB) http.Handler {
 		for id, ok := range g.userCan {
 			if ok {
 				login, typ, perms := g.account(id)
+				var suspended any
+				if g.suspended[id] {
+					suspended = "2026-10-01T00:00:00Z"
+				}
 				list = append(list, map[string]any{"id": id, "account": map[string]string{"login": login, "type": typ},
 					"repository_selection": "selected", "html_url": fmt.Sprintf("%s/settings/installations/%d", g.URL, id),
-					"permissions": perms})
+					"permissions": perms, "suspended_at": suspended})
 			}
 		}
 		reply(w, 200, map[string]any{"total_count": len(list), "installations": list})
@@ -232,9 +334,13 @@ func (g *GitHub) handler(t testing.TB) http.Handler {
 		defer g.mu.Unlock()
 		repos := []map[string]any{}
 		for repo, id := range g.installs {
+			if fmt.Sprint(id) == r.PathValue("id") && g.suspended[id] {
+				reply(w, 403, map[string]string{"message": "This installation has been suspended"})
+				return
+			}
 			if fmt.Sprint(id) == r.PathValue("id") && g.userCan[id] {
-				repos = append(repos, map[string]any{"full_name": repo, "private": !g.public[repo], "default_branch": "main",
-					"pushed_at": "2026-10-01T00:00:00Z", "permissions": map[string]bool{"push": true}})
+				repos = append(repos, map[string]any{"id": g.id(repo), "full_name": repo, "private": !g.public[repo], "default_branch": "main",
+					"pushed_at": "2026-10-01T00:00:00Z", "permissions": map[string]bool{"push": !g.readOnly[repo]}})
 			}
 		}
 		reply(w, 200, map[string]any{"total_count": len(repos), "repositories": repos})
@@ -256,12 +362,31 @@ func (g *GitHub) handler(t testing.TB) http.Handler {
 		if !asApp(w, r) {
 			return
 		}
-		var in struct{ Repositories []string }
+		var in struct {
+			RepositoryIDs []int64           `json:"repository_ids"`
+			Permissions   map[string]string `json:"permissions"`
+		}
 		json.NewDecoder(r.Body).Decode(&in)
 		g.mu.Lock()
-		g.Minted = append(g.Minted, r.PathValue("id")+":"+strings.Join(in.Repositories, ","))
+		defer g.mu.Unlock()
+		names := []string{}
+		for _, id := range in.RepositoryIDs {
+			for repo, known := range g.ids {
+				if known == id && fmt.Sprint(g.installs[repo]) == r.PathValue("id") {
+					_, name, _ := strings.Cut(repo, "/")
+					names = append(names, name)
+				}
+			}
+		}
+		if len(names) == 0 || len(names) != len(in.RepositoryIDs) {
+			reply(w, 422, map[string]string{"message": "There is at least one repository that does not exist or is not accessible to the parent installation."})
+			return
+		}
+		if in.Permissions["contents"] == "read" {
+			g.MintedRead = append(g.MintedRead, names...)
+		}
+		g.Minted = append(g.Minted, r.PathValue("id")+":"+strings.Join(names, ","))
 		n := len(g.Minted)
-		g.mu.Unlock()
 		reply(w, 201, map[string]any{"token": fmt.Sprintf("ghs_%d", n), "expires_at": "2099-01-01T00:00:00Z"})
 	})
 	mux.HandleFunc("GET /repos/{owner}/{name}", func(w http.ResponseWriter, r *http.Request) {
@@ -270,14 +395,31 @@ func (g *GitHub) handler(t testing.TB) http.Handler {
 		}
 		repo := r.PathValue("owner") + "/" + r.PathValue("name")
 		g.mu.Lock()
-		_, installed := g.installs[repo]
-		public := g.public[repo]
-		g.mu.Unlock()
-		if !installed && !public {
+		defer g.mu.Unlock()
+		if !g.sees(repo) {
 			reply(w, 404, map[string]string{"message": "Not Found"})
 			return
 		}
-		reply(w, 200, map[string]any{"full_name": repo, "private": !public, "default_branch": "main"})
+		_, installed := g.installs[repo]
+		reply(w, 200, map[string]any{"id": g.id(repo), "full_name": repo, "private": !g.public[repo], "default_branch": "main",
+			"permissions": map[string]bool{"push": installed && !g.readOnly[repo]}})
+	})
+	mux.HandleFunc("GET /repos/{owner}/{name}/branches/{branch}", func(w http.ResponseWriter, r *http.Request) {
+		if !asUser(w, r) {
+			return
+		}
+		repo, branch := r.PathValue("owner")+"/"+r.PathValue("name"), r.PathValue("branch")
+		g.mu.Lock()
+		defer g.mu.Unlock()
+		now := g.branches[repo+"@"+branch]
+		if branch == "main" {
+			now = "main"
+		}
+		if !g.sees(repo) || now == "" {
+			reply(w, 404, map[string]string{"message": "Branch not found"})
+			return
+		}
+		reply(w, 200, map[string]any{"name": now})
 	})
 	mux.HandleFunc("GET /repos/{owner}/{name}/pulls/{number}", func(w http.ResponseWriter, r *http.Request) {
 		if !asUser(w, r) {
@@ -381,7 +523,7 @@ func (g *GitHub) handler(t testing.TB) http.Handler {
 		g.installs[repo] = inst
 		g.public[repo] = in["private"] == false
 		g.Created = append(g.Created, in)
-		reply(w, 201, map[string]any{"full_name": repo, "private": in["private"], "default_branch": "main",
+		reply(w, 201, map[string]any{"id": g.id(repo), "full_name": repo, "private": in["private"], "default_branch": "main",
 			"permissions": map[string]bool{"push": true}})
 	}
 	mux.HandleFunc("POST /user/repos", func(w http.ResponseWriter, r *http.Request) { create(w, r, "octo") })

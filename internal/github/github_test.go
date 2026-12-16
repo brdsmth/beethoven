@@ -306,6 +306,20 @@ func TestEachPersonUsesTheirOwnGitHub(t *testing.T) {
 	}
 }
 
+// withoutGitHub is a context acting for someone who hasn't connected GitHub.
+func withoutGitHub(t *testing.T, c *github.Client) context.Context {
+	t.Helper()
+	owner, err := c.DB.CreateOwner(ctx, store.Account{Email: "o@x.dev"}, "h")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ann, err := c.DB.AcceptInvite(ctx, mustInvite(t, c.DB, owner.ID), store.Account{Email: "ann@x.dev"}, "h")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return access.For(ctx, ann.ID)
+}
+
 func mustInvite(t *testing.T, db *store.Store, by string) string {
 	t.Helper()
 	in := store.Invite{Role: store.RoleMember, CreatedBy: by}

@@ -49,6 +49,10 @@ func (c *Client) ParseWebhook(r *http.Request) (*event.Event, error) {
 	if !hmac.Equal([]byte(want), []byte(r.Header.Get("X-Hub-Signature-256"))) {
 		return nil, ErrBadSignature
 	}
+	switch r.Header.Get("X-GitHub-Event") {
+	case "installation", "installation_repositories", "repository": // GitHub sends apps the first two unasked
+		c.ForgetRepos()
+	}
 	e, err := Normalize(r.Header.Get("X-GitHub-Event"), r.Header.Get("X-GitHub-Delivery"), body)
 	if err != nil || e == nil {
 		return nil, err
@@ -94,6 +98,7 @@ type ref struct {
 type payload struct {
 	Action     string `json:"action"`
 	Repository struct {
+		ID       int64  `json:"id"`
 		FullName string `json:"full_name"`
 	} `json:"repository"`
 	Sender      user    `json:"sender"`
@@ -148,7 +153,7 @@ func Normalize(kind, delivery string, body []byte) (*event.Event, error) {
 	if err := json.Unmarshal(body, &p); err != nil {
 		return nil, fmt.Errorf("github webhook: %w", err)
 	}
-	e := &event.Event{Host: "github", Repo: p.Repository.FullName, Actor: p.Sender.Login, Bot: p.Sender.Type == "Bot", Delivery: delivery}
+	e := &event.Event{Host: "github", Repo: p.Repository.FullName, RepoID: p.Repository.ID, Actor: p.Sender.Login, Bot: p.Sender.Type == "Bot", Delivery: delivery}
 	if p.Label != nil {
 		e.Label = p.Label.Name
 	}

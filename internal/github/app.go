@@ -215,9 +215,9 @@ type minted struct {
 	expires time.Time
 }
 
-// repoToken returns an installation token for one repository. The app's
-// installation on it must be one the connected person can access. A public
-// repository the app is not installed on is cloned without a token.
+// repoToken returns an installation token for one repository, limited to
+// reading when the connected person can't push to it themselves. A public
+// repository the app isn't installed on is cloned without a token.
 func (c *Client) repoToken(ctx context.Context, cn *conn, repo string) (string, error) {
 	key := fmt.Sprintf("%d:%d:%s", cn.app.ID, cn.acct.ID, strings.ToLower(repo))
 	c.mu.Lock()
@@ -226,7 +226,7 @@ func (c *Client) repoToken(ctx context.Context, cn *conn, repo string) (string, 
 	if ok && time.Until(m.expires) > 10*time.Minute {
 		return m.token, nil
 	}
-	id, err := c.installation(ctx, cn, repo)
+	id, r, err := c.installation(ctx, cn, repo)
 	if err != nil || id == 0 {
 		return "", err
 	}
@@ -238,9 +238,13 @@ func (c *Client) repoToken(ctx context.Context, cn *conn, repo string) (string, 
 		Token     string    `json:"token"`
 		ExpiresAt time.Time `json:"expires_at"`
 	}
-	_, name, _ := strings.Cut(repo, "/")
+	// By id: GitHub doesn't accept a renamed repository's old name here.
+	body := map[string]any{"repository_ids": []int64{r.ID}}
+	if r.readOnly() {
+		body["permissions"] = map[string]string{"contents": "read", "metadata": "read"}
+	}
 	path := fmt.Sprintf("/app/installations/%d/access_tokens", id)
-	if err := c.call(ctx, jwt, "POST", path, map[string]any{"repositories": []string{name}}, &out); err != nil {
+	if err := c.call(ctx, jwt, "POST", path, body, &out); err != nil {
 		return "", err
 	}
 	c.mu.Lock()
@@ -252,40 +256,51 @@ func (c *Client) repoToken(ctx context.Context, cn *conn, repo string) (string, 
 	return out.Token, nil
 }
 
-// installation finds the app's installation on repo and checks that the
-// connected person can access it. It returns 0 for a public repository the
-// app is not installed on.
-func (c *Client) installation(ctx context.Context, cn *conn, repo string) (int64, error) {
+// installation finds repo, under its current name if it was renamed, and
+// the app's installation on it that the connected person can access. The
+// installation is 0 for a public repository the app can't push to for them.
+// An *unreachable error means the person or the app can't see repo.
+func (c *Client) installation(ctx context.Context, cn *conn, repo string) (int64, repoJSON, error) {
+	tok, err := c.userToken(ctx, cn)
+	if err != nil {
+		return 0, repoJSON{}, err
+	}
+	// The person's token sees public repositories, and the private ones both
+	// they and the app can access.
+	r, err := c.lookup(ctx, tok, repo)
+	if isNotFound(err) {
+		return 0, r, &unreachable{fix: c.InstallURL(cn.app), msg: fmt.Sprintf("Beethoven can't reach %s as @%s. Check the name, "+
+			"that @%s can see it on GitHub, and that the GitHub App has access to it", repo, cn.acct.Login, cn.acct.Login)}
+	}
+	if err != nil {
+		return 0, r, err
+	}
 	jwt, err := cn.app.jwt()
 	if err != nil {
-		return 0, err
+		return 0, r, err
 	}
 	var inst struct {
 		ID int64 `json:"id"`
 	}
-	err = c.call(ctx, jwt, "GET", "/repos/"+repo+"/installation", nil, &inst)
-	if isNotFound(err) {
-		var r struct {
-			Private bool `json:"private"`
+	err = c.call(ctx, jwt, "GET", "/repos/"+r.FullName+"/installation", nil, &inst)
+	if err != nil && !isNotFound(err) {
+		return 0, r, err
+	}
+	if err == nil {
+		insts, err := c.installations(ctx, cn)
+		if err != nil {
+			return 0, r, err
 		}
-		if tok, terr := c.userToken(ctx, cn); terr == nil && c.call(ctx, tok, "GET", "/repos/"+repo, nil, &r) == nil && !r.Private {
-			return 0, nil
-		}
-		return 0, fmt.Errorf("the GitHub App is not installed on %s; add the repository at %s", repo, c.InstallURL(cn.app))
-	}
-	if err != nil {
-		return 0, err
-	}
-	insts, err := c.installations(ctx, cn)
-	if err != nil {
-		return 0, err
-	}
-	for _, in := range insts {
-		if in.ID == inst.ID {
-			return inst.ID, nil
+		for _, in := range insts {
+			if in.ID == inst.ID {
+				return inst.ID, r, nil
+			}
 		}
 	}
-	return 0, fmt.Errorf("@%s has no access to the GitHub App's installation on %s", cn.acct.Login, repo)
+	if !r.Private {
+		return 0, r, nil
+	}
+	return 0, r, &unreachable{fix: c.InstallURL(cn.app), msg: fmt.Sprintf("the GitHub App has no access to %s for @%s", repo, cn.acct.Login)}
 }
 
 // Installation is where the app is installed: an account or organization,
@@ -296,6 +311,7 @@ type Installation struct {
 	Type      string `json:"type"`      // User or Organization
 	Selection string `json:"selection"` // all or selected
 	URL       string `json:"url"`       // where it is managed
+	Suspended bool   `json:"suspended,omitempty"`
 
 	permissions map[string]string // what the account granted the app
 }
@@ -315,16 +331,23 @@ func (c *Client) installations(ctx context.Context, cn *conn) ([]Installation, e
 			} `json:"account"`
 			Selection   string            `json:"repository_selection"`
 			HTMLURL     string            `json:"html_url"`
+			SuspendedAt *time.Time        `json:"suspended_at"`
 			Permissions map[string]string `json:"permissions"`
 		} `json:"installations"`
 	}
-	if err := c.call(ctx, tok, "GET", "/user/installations?per_page=100", nil, &out); err != nil {
-		return nil, err
-	}
-	list := make([]Installation, 0, len(out.Installations))
-	for _, in := range out.Installations {
-		list = append(list, Installation{ID: in.ID, Account: in.Account.Login, Type: in.Account.Type, Selection: in.Selection,
-			URL: in.HTMLURL, permissions: in.Permissions})
+	list := []Installation{}
+	for page := 1; page <= maxPages; page++ {
+		out.Installations = nil
+		if err := c.call(ctx, tok, "GET", fmt.Sprintf("/user/installations?per_page=100&page=%d", page), nil, &out); err != nil {
+			return nil, err
+		}
+		for _, in := range out.Installations {
+			list = append(list, Installation{ID: in.ID, Account: in.Account.Login, Type: in.Account.Type, Selection: in.Selection,
+				URL: in.HTMLURL, Suspended: in.SuspendedAt != nil, permissions: in.Permissions})
+		}
+		if len(out.Installations) < 100 {
+			break
+		}
 	}
 	return list, nil
 }
