@@ -14,7 +14,6 @@ import (
 	"github.com/brdsmth/beethoven/internal/api"
 	"github.com/brdsmth/beethoven/internal/automation"
 	"github.com/brdsmth/beethoven/internal/fake"
-	"github.com/brdsmth/beethoven/internal/github"
 	"github.com/brdsmth/beethoven/internal/store"
 )
 
@@ -58,7 +57,7 @@ func ids(v any) map[string]bool {
 func people(t *testing.T, invite map[string]string) (*fake.Env, *httptest.Server, map[string]*browser) {
 	env := fake.NewEnv(t)
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
-	s := &api.Server{M: env.M, Auto: automation.New(env.M, log), GitHub: github.New("test-token"), SignIn: true, Log: log}
+	s := &api.Server{M: env.M, Auto: automation.New(env.M, log), GitHub: offlineGitHub(t), SignIn: true, Log: log}
 	srv := httptest.NewServer(s.Handler())
 	t.Cleanup(srv.Close)
 	who := map[string]*browser{"owner": newBrowser(t, srv.URL)}

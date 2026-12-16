@@ -8,9 +8,11 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/brdsmth/beethoven/internal/access"
+	"github.com/brdsmth/beethoven/internal/github"
 	"github.com/brdsmth/beethoven/internal/session"
 	"github.com/brdsmth/beethoven/internal/store"
 )
@@ -227,6 +229,10 @@ func (s *Server) createEnvironment(w http.ResponseWriter, r *http.Request) {
 		replyErr(w, err)
 		return
 	}
+	if err := s.connectRepos(r.Context(), &e, nil); err != nil {
+		replyErr(w, err)
+		return
+	}
 	if err := s.M.Store().CreateEnvironment(r.Context(), &e); err != nil {
 		replyErr(w, named(err, e.Name))
 		return
@@ -247,7 +253,12 @@ func (s *Server) updateEnvironment(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusBadRequest, "a project's team can't change")
 		return
 	}
+	before := e.Repos
 	if err := in.apply(&e); err != nil {
+		replyErr(w, err)
+		return
+	}
+	if err := s.connectRepos(r.Context(), &e, before); err != nil {
 		replyErr(w, err)
 		return
 	}
@@ -567,11 +578,66 @@ func (s *Server) deleteMCP(w http.ResponseWriter, r *http.Request) {
 
 // ------------------------------------------------------------- repositories
 
-// listRepos lists GitHub repositories the server can work on, for pickers.
+// connectRepos checks the repositories a project is being given with GitHub,
+// as the viewer, and records their ids and current names. One that can't
+// work (nobody can reach it, or its branch doesn't exist) is refused; one
+// GitHub couldn't be asked about is kept as it is. before are the project's
+// repositories until now: those aren't in question, so that nothing about
+// them stands in the way of changing the rest of the project.
+func (s *Server) connectRepos(ctx context.Context, e *store.Environment, before []store.RepoRef) error {
+	got := make([]github.Access, len(e.Repos))
+	kept := make([]bool, len(e.Repos))
+	var wg sync.WaitGroup
+	for i, ref := range e.Repos {
+		if j := slices.IndexFunc(before, func(b store.RepoRef) bool {
+			return strings.EqualFold(b.Repo, ref.Repo) && b.BaseBranch == ref.BaseBranch
+		}); j >= 0 {
+			kept[i] = true
+			if e.Repos[i].ID = before[j].ID; before[j].ID != 0 {
+				continue
+			}
+		}
+		wg.Go(func() { got[i] = s.GitHub.Check(ctx, ref.Repo, ref.BaseBranch) })
+	}
+	wg.Wait()
+	for i, a := range got {
+		if a.Broken() && !kept[i] {
+			return fmt.Errorf("%w: %s", store.ErrInvalid, a.Problem)
+		}
+		if a.ID == 0 {
+			continue
+		}
+		if !kept[i] {
+			e.Repos[i].Repo = a.Name
+		}
+		if strings.EqualFold(e.Repos[i].Repo, a.Name) { // an old project's repository since renamed stays as it is
+			e.Repos[i].ID = a.ID
+		}
+	}
+	_, err := session.ValidateRepos(e.Repos) // current names may collide where the given ones didn't
+	return err
+}
+
+// checkRepo reports whether sessions the viewer starts can work on a
+// repository, from ?branch= if given, and if not, why and where to fix it.
+func (s *Server) checkRepo(w http.ResponseWriter, r *http.Request) {
+	refs, err := session.ValidateRepos([]store.RepoRef{{Repo: r.PathValue("owner") + "/" + r.PathValue("name"), BaseBranch: r.URL.Query().Get("branch")}})
+	if err != nil {
+		replyErr(w, err)
+		return
+	}
+	reply(w, http.StatusOK, s.GitHub.Check(r.Context(), refs[0].Repo, refs[0].BaseBranch))
+}
+
+// listRepos lists GitHub repositories the server can work on, for pickers;
+// ?fresh=1 asks GitHub again instead of using a list from minutes ago.
 func (s *Server) listRepos(w http.ResponseWriter, r *http.Request) {
 	if s.GitHub.Mode(r.Context()) == "" {
 		reply(w, http.StatusOK, []any{})
 		return
+	}
+	if r.URL.Query().Get("fresh") != "" {
+		s.GitHub.ForgetRepos()
 	}
 	repos, err := s.GitHub.Repos(r.Context())
 	if err != nil {

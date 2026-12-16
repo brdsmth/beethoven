@@ -12,7 +12,6 @@ import (
 	"github.com/brdsmth/beethoven/internal/api"
 	"github.com/brdsmth/beethoven/internal/automation"
 	"github.com/brdsmth/beethoven/internal/fake"
-	"github.com/brdsmth/beethoven/internal/github"
 	"github.com/brdsmth/beethoven/internal/slack"
 )
 
@@ -24,7 +23,7 @@ func TestConnectSlack(t *testing.T) {
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	sl := &slack.Client{API: fs.URL + "/api", Web: fs.URL, DB: env.DB}
 	bot := slack.NewBot(sl, env.M, func(context.Context) ([]string, error) { return nil, nil }, log)
-	srv := httptest.NewServer((&api.Server{M: env.M, Auto: automation.New(env.M, log), GitHub: github.New("t"), Slack: sl, SlackBot: bot, Log: log}).Handler())
+	srv := httptest.NewServer((&api.Server{M: env.M, Auto: automation.New(env.M, log), GitHub: offlineGitHub(t), Slack: sl, SlackBot: bot, Log: log}).Handler())
 	t.Cleanup(srv.Close)
 	const base = "https://beethoven.example.com"
 

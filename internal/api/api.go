@@ -143,6 +143,7 @@ func (s *Server) Handler() http.Handler {
 	api("GET /api/insights", s.insights)
 	api("GET /api/insights/reliability", s.reliability)
 	api("GET /api/repos", s.listRepos)
+	api("GET /api/repos/{owner}/{name}", s.checkRepo)
 	api("GET /api/repos/{owner}/{name}/branches", s.listBranches)
 	api("GET /api/projects/options", s.projectOptions)
 	api("POST /api/projects", s.createProject)

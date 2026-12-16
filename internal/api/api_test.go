@@ -26,10 +26,23 @@ import (
 
 var ctx = context.Background()
 
+// offlineGitHub is a client with a personal access token that GitHub, never
+// reached for real, refuses.
+func offlineGitHub(t *testing.T) *github.Client {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusUnauthorized)
+		io.WriteString(w, `{"message":"Bad credentials"}`)
+	}))
+	t.Cleanup(srv.Close)
+	c := github.New("test-token")
+	c.API, c.Web = srv.URL, srv.URL
+	return c
+}
+
 func server(t *testing.T, token string) (*httptest.Server, *fake.Env) {
 	env := fake.NewEnv(t)
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
-	s := &api.Server{M: env.M, Auto: automation.New(env.M, log), GitHub: github.New("test-token"), Token: token, Log: log}
+	s := &api.Server{M: env.M, Auto: automation.New(env.M, log), GitHub: offlineGitHub(t), Token: token, Log: log}
 	srv := httptest.NewServer(s.Handler())
 	t.Cleanup(srv.Close)
 	return srv, env
