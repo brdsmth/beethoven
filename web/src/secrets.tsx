@@ -1,6 +1,6 @@
 import { useState } from 'preact/hooks';
 import { api, isRepo, scopeQuery, type Environment, type Secret } from './api';
-import { RepoInput } from './pickers';
+import { RepoInput } from './repos';
 import { useTeams } from './state';
 import { ConfirmButton, Group, Head, ago, errText, fail, go, plural, toast, useLoad } from './util';
 

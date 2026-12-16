@@ -1,7 +1,8 @@
 import { useState } from 'preact/hooks';
 import { api, type Environment, type MCPServer } from './api';
 import { useTeams } from './teams';
-import { KeyValueEditor, RepoInput, type KV } from './pickers';
+import { KeyValueEditor, type KV } from './pickers';
+import { RepoInput } from './repos';
 import { ConfirmButton, Head, Seg, errText, fail, toast, useLoad } from './util';
 
 /** Splits a command line into arguments, honoring single and double quotes. */
