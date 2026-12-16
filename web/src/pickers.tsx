@@ -1,35 +1,20 @@
 import { useEffect, useId, useState } from 'preact/hooks';
 import {
-  githubBranches, githubRepos, isRepo, type Effective, type Environment, type GitHubRepo, type RepoRef, type Target,
+  githubBranches, githubRepos, isRepo, type Effective, type Environment, type RepoRef, type Target,
 } from './api';
+import { RepoInput, RepoProblems, RepoStatus } from './repos';
 import { Seg, plural, useLoad } from './util';
 
 export const MAX_REPOS = 10;
 const blank = (): RepoRef => ({ repo: '', base_branch: '' });
-
-/** A repository name with suggestions from the GitHub token's repositories. */
-export function RepoInput({ value, set, placeholder = 'owner/name' }: { value: string; set: (v: string) => void; placeholder?: string }) {
-  const id = useId();
-  const [repos, setRepos] = useState<GitHubRepo[]>([]);
-  useEffect(() => { githubRepos().then(setRepos); }, []);
-  return (
-    <>
-      <input class="mono" list={id} placeholder={placeholder} spellcheck={false} autocomplete="off" aria-label="Repository"
-        value={value} onInput={e => set(e.currentTarget.value.trim())} />
-      <datalist id={id}>
-        {repos.map(r => <option key={r.repo} value={r.repo}>{r.description || (r.private ? 'private' : '')}</option>)}
-      </datalist>
-    </>
-  );
-}
 
 /** A base branch, suggesting the repository's branches once focused. */
 function BranchInput({ repo, value, set }: { repo: string; value: string; set: (v: string) => void }) {
   const id = useId();
   const [list, setList] = useState<{ repo: string; names: string[] }>();
   const [def, setDef] = useState('');
-  useEffect(() => { githubRepos().then(rs => setDef(rs.find(r => r.repo === repo)?.default_branch || '')); }, [repo]);
-  const load = () => { if (isRepo(repo)) githubBranches(repo).then(names => setList({ repo, names })); };
+  useEffect(() => { githubRepos().then(rs => setDef(rs.find(r => r.repo === repo)?.default_branch || ''), () => {}); }, [repo]);
+  const load = () => { if (isRepo(repo)) githubBranches(repo).then(names => setList({ repo, names }), () => {}); };
   return (
     <>
       <input class="mono" list={id} placeholder={def ? `${def} (default)` : 'default branch'} spellcheck={false}
@@ -50,7 +35,7 @@ export function RepoRows({ repos, set }: { repos: RepoRef[]; set: (r: RepoRef[])
   return (
     <div class="repo-rows">
       {repos.map((r, i) => (
-        <div key={i} class="repo-row">
+        <div key={i}><div class="repo-row">
           <span class="repo-n">{i ? <span class="dim">{i + 1}</span> : <span class="badge">primary</span>}</span>
           <span class="repo-name"><RepoInput value={r.repo} set={v => edit(i, { repo: v })} /></span>
           <span class="repo-branch"><BranchInput repo={r.repo} value={r.base_branch} set={v => edit(i, { base_branch: v })} /></span>
@@ -62,6 +47,7 @@ export function RepoRows({ repos, set }: { repos: RepoRef[]; set: (r: RepoRef[])
               onClick={() => set(repos.filter((_, j) => j !== i))}>✕</button>
           </span>
         </div>
+        <RepoStatus repo={r.repo} branch={r.base_branch} rename={repo => edit(i, { repo })} /></div>
       ))}
       {repos.length < MAX_REPOS && (
         <button type="button" class="btn sm add" onClick={() => set([...repos, blank()])}>+ Add repository</button>
@@ -123,6 +109,7 @@ export function TargetPicker({ v, set, team }: { v: Pick; set: (v: Pick) => void
               <span class="mono">{env.repos.length ? env.repos.map(r => r.repo).join(', ') : 'No repositories'}</span>
               {eff && ` · ${plural(eff.secrets.length, 'secret')} apply`}
               {' · '}<a href={`#/settings/environments/${env.id}`}>Edit project</a>
+              <RepoProblems repos={env.repos} />
             </div>
           )}
         </div>

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
-import { api, get, type Effective, type Environment, type RepoRef, type Secret, type SettingsInfo } from './api';
+import { api, get, onGitHubChange, type Effective, type Environment, type RepoRef, type Secret, type SettingsInfo } from './api';
 import { CapabilityPicker } from './capabilities';
 import { RepoRows, cleanRepos } from './pickers';
 import { SecretsEditor } from './secrets';
@@ -82,6 +82,7 @@ export function EnvironmentEdit({ id, tab = 'configuration' }: { id: string; tab
   useEffect(() => {
     if (!isNew) get<Environment>(`/api/environments/${id}`).then(e => { setSaved(e); setF(toEF(e)); }, e => setMissing(errText(e)));
   }, [id]);
+  useEffect(() => onGitHubChange(() => setErr('')), []); // a refused repository may be fine now
   if (missing) return <p class="empty">{missing}</p>;
   if (!isNew && !saved) return <p class="empty">Loading…</p>;
 

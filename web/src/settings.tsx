@@ -225,7 +225,8 @@ function GitHubPage() {
                   <a key={i.id} class="row link" href={i.url} target="_blank" rel="noreferrer">
                     <span class="row-main">
                       <span class="row-title">{i.account}</span>
-                      <span class="row-desc">{i.selection === 'all' ? 'All repositories' : 'Selected repositories'}</span>
+                      <span class="row-desc">{i.suspended ? "Suspended on GitHub: agents can't reach its repositories"
+                        : i.selection === 'all' ? 'All repositories' : 'Selected repositories'}</span>
                     </span>
                     <span class="hint">Manage ›</span>
                   </a>

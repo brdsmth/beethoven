@@ -151,6 +151,11 @@ export type InboxItem = {
   id: number; subject: string; kind: string; actor: string; received_at: string; delivered_at?: string; prompt_id?: string; outcome?: string;
   data: { url?: string; comment_url?: string; number?: number; repo?: string };
 };
+/** Whether agents working for the viewer can use a repository, and if not, why and where to fix it. */
+export type RepoAccess = {
+  repo: string; state: 'ok' | 'read_only' | 'missing' | 'no_branch' | 'not_connected' | 'unknown'; problem?: string; fix_url?: string;
+  name?: string; private: boolean; default_branch?: string;
+};
 export type GitHubRepo = { repo: string; description?: string; private: boolean; default_branch: string };
 export type SlackStatus = {
   /** The Slack app the server acts as: preconfigured (environment) or created here (settings). */
@@ -164,7 +169,7 @@ export type GitHubStatus = {
   app: { name: string; slug: string; owner: string; url: string; install_url: string; source: 'environment' | 'settings' } | null;
   /** Who connected it; the server acts for them. */
   account: { id: number; login: string; name: string } | null;
-  installations: { id: number; account: string; type: string; selection: 'all' | 'selected'; url: string }[];
+  installations: { id: number; account: string; type: string; selection: 'all' | 'selected'; suspended?: boolean; url: string }[];
   /** Where a personal access token comes from; used until someone connects. */
   token: string;
   error?: string;
@@ -317,15 +322,32 @@ export function onGlobal(ev: (e: Ev) => void, open?: () => void) {
   return () => { globalSubs.delete(sub); };
 }
 
-// GitHub lookups for pickers, cached for the page's lifetime; failures
-// resolve empty so inputs fall back to free text.
-let repoList: Promise<GitHubRepo[]> | undefined;
-let branchLists: Record<string, Promise<string[]>> = {};
-export const resetGitHub = () => { repoList = undefined; branchLists = {}; };
-export const githubRepos = () => (repoList ??= get<GitHubRepo[]>('/api/repos').catch(() => []));
+// What GitHub says, for pickers: kept until something changes there or the
+// person asks again. Failures aren't kept, so the next look retries.
+let kept: Record<string, Promise<unknown>> = {};
+const githubSubs = new Set<() => void>();
+const keep = <T>(path: string, from = path): Promise<T> => {
+  if (!kept[path]) {
+    const p = kept[path] = get<T>(from);
+    p.catch(() => { if (kept[path] === p) delete kept[path]; });
+  }
+  return kept[path] as Promise<T>;
+};
+/** Calls fn when what was learned from GitHub should be looked up again. */
+export const onGitHubChange = (fn: () => void) => { githubSubs.add(fn); return () => { githubSubs.delete(fn); }; };
+export const resetGitHub = () => { kept = {}; githubSubs.forEach(f => f()); };
+/** Forgets what GitHub said, here and on the server, and asks again. */
+export const refreshGitHub = () => {
+  kept = {};
+  keep('/api/repos', '/api/repos?fresh=1').catch(() => {}); // whoever shows the list says what went wrong
+  githubSubs.forEach(f => f());
+};
+export const githubStatus = () => keep<GitHubStatus>('/api/github');
+export const githubRepos = () => keep<GitHubRepo[]>('/api/repos');
 export const isRepo = (s: string) => /^[\w.-]+\/[\w.-]+$/.test(s);
-export const githubBranches = (repo: string) => (branchLists[repo] ??= get<string[]>(`/api/repos/${repo}/branches`)
-  .catch(() => { delete branchLists[repo]; return []; }));
+export const githubBranches = (repo: string) => keep<string[]>(`/api/repos/${repo}/branches`);
+export const checkRepo = (repo: string, branch: string) =>
+  keep<RepoAccess>(`/api/repos/${repo}` + (branch ? '?branch=' + encodeURIComponent(branch) : ''));
 
 /** Query string for a secret scope. */
 export const scopeQuery = (scope: string) => 'scope=' + encodeURIComponent(scope);

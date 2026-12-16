@@ -272,6 +272,15 @@ kbd {
   }
   .repo-n { text-align: left; }
 }
+.repo-input .menu { right: 0; padding: 4px; max-height: none; overflow: visible; }
+.repo-options { max-height: 260px; overflow-y: auto; }
+.repo-input .menu-item > .mono { flex: none; max-width: 70%; }
+.repo-note { margin: 0; padding: 6px 8px; font-size: var(--fs-small); }
+.repo-foot { display: flex; align-items: center; gap: 8px; margin-top: 4px; border-top: 1px solid var(--border); }
+.repo-foot .push { margin-left: auto; }
+.repo-status { margin: 4px 0 2px; font-size: var(--fs-small); }
+.repo-rows .repo-status { margin-left: 64px; }
+@container (max-width: 520px) { .repo-rows .repo-status { margin-left: 8px; } }
 .kv-rows { display: flex; flex-direction: column; gap: 6px; }
 .kv-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 6px; }
 

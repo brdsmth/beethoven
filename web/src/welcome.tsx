@@ -1,12 +1,13 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import {
-  api, githubRepos, reloadTeams, setMe, type AuthState, type Environment, type GitHubRepo, type GitHubStatus, type Info, type Team,
+  api, refreshGitHub, reloadTeams, setMe, type AuthState, type Environment, type GitHubStatus, type Info, type Team,
 } from './api';
 import { authorizeGitHub, returnFromGitHub } from './github';
 import { STEPS } from './invite';
 import { adminNames, useAdmins } from './people';
 import { MAX_REPOS, TARGET_PREF } from './pickers';
+import { GiveAccess, useRepos } from './repos';
 import { setScope, useMe, useScope, useTeams } from './teams';
 import { errText, fail, go, title, useLoad, writePref } from './util';
 
@@ -266,14 +267,13 @@ export function GetStarted({ info }: { info?: Info }) {
 function ProjectSheet({ team, envs, gh, close, made }: {
   team?: Team; envs: Environment[]; gh: GitHubStatus; close: () => void; made: (e: Environment) => void;
 }) {
-  const [repos, setRepos] = useState<GitHubRepo[]>();
+  const { repos, err: listErr } = useRepos();
   const [q, setQ] = useState('');
   const [picked, setPicked] = useState<string[]>([]);
   const [name, setName] = useState('');
   const [named, setNamed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
-  useEffect(() => { githubRepos().then(setRepos); }, []);
   useEffect(() => {
     const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') close(); };
     addEventListener('keydown', esc);
@@ -306,7 +306,8 @@ function ProjectSheet({ team, envs, gh, close, made }: {
         </div>
         <input type="search" placeholder="Search repositories" autoFocus value={q} onInput={e => setQ(e.currentTarget.value)} aria-label="Search repositories" />
         <div class="repo-pick">
-          {!repos && <p class="empty small">Loading…</p>}
+          {!repos && !listErr && <p class="empty small">Loading…</p>}
+          {listErr && <p class="empty small err" role="alert">Couldn't list your repositories. {listErr}</p>}
           {repos && !shown.length && <p class="empty small">{repos.length ? 'Nothing matches.' : 'Beethoven can\'t reach any repositories yet.'}</p>}
           {shown.map(r => {
             const used = usedBy(r.repo);
@@ -320,9 +321,9 @@ function ProjectSheet({ team, envs, gh, close, made }: {
           })}
         </div>
         <p class="hint">{gh.app
-          ? <>Don't see it? Beethoven's GitHub App can't reach it yet: someone who administers the app on GitHub adds it
-              {gh.app.install_url ? <> in <a href={gh.app.install_url} target="_blank" rel="noopener">its settings ↗</a></> : ''}.</>
-          : "Don't see it? The server's GitHub token can't reach it: ask whoever set the token up."}</p>
+          ? <>Don't see it? Beethoven's GitHub App can't reach it yet. <GiveAccess />: the list updates when you're back.</>
+          : "Don't see it? The server's GitHub token can't reach it: ask whoever set the token up."}
+          {' '}<button type="button" class="btn sm" onClick={refreshGitHub}>{listErr ? 'Retry' : 'Refresh'}</button></p>
         <label class="field"><span class="field-label">Project name</span>
           <input required maxLength={100} value={name} onInput={e => { setName(e.currentTarget.value); setNamed(true); }} /></label>
         {team && !team.default_environment_id && <p class="hint">It becomes {team.name}'s default: new sessions in {team.name} start there.</p>}
