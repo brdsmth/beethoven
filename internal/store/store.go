@@ -198,6 +198,9 @@ type RepoRef struct {
 	Repo       string `json:"repo"`        // owner/name
 	BaseBranch string `json:"base_branch"` // "" = the repository's default branch
 	PRURL      string `json:"pr_url,omitempty"`
+	// ID is the git host's id for the repository, on projects' repositories
+	// once the host confirmed them: it outlives a rename. Only the server sets it.
+	ID int64 `json:"id,omitempty"`
 }
 
 // Dir is the repository's checkout directory under /workspace.

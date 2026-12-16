@@ -245,7 +245,7 @@ func (s *Service) origin(ctx context.Context, e event.Event, wait bool) origin {
 // still run it is checked when it runs, which says why not.)
 func (s *Service) fires(ctx context.Context, a store.Automation, e event.Event, o origin) bool {
 	switch {
-	case !a.Enabled || a.TriggerEvent != e.Kind || !Trigger(a).Matches(e) || !s.watches(ctx, a, e.Repo):
+	case !a.Enabled || a.TriggerEvent != e.Kind || !Trigger(a).Matches(e) || !s.watches(ctx, a, e):
 		return false
 	case e.Bot && e.Comment != "" && !o.ours:
 		return false // other apps' comments and reviews would set off loops
@@ -262,9 +262,9 @@ func Trigger(a store.Automation) event.Trigger {
 	return t
 }
 
-// watches reports whether repo is one the automation targets, directly or
-// through its project.
-func (s *Service) watches(ctx context.Context, a store.Automation, repo string) bool {
+// watches reports whether e's repository is one the automation targets,
+// directly or through its project, which also knows it after a rename.
+func (s *Service) watches(ctx context.Context, a store.Automation, e event.Event) bool {
 	repos := a.Repos
 	if a.EnvironmentID != "" {
 		env, err := s.db.Environment(ctx, a.EnvironmentID)
@@ -273,7 +273,9 @@ func (s *Service) watches(ctx context.Context, a store.Automation, repo string) 
 		}
 		repos = env.Repos
 	}
-	return slices.ContainsFunc(repos, func(r store.RepoRef) bool { return strings.EqualFold(r.Repo, repo) })
+	return slices.ContainsFunc(repos, func(r store.RepoRef) bool {
+		return strings.EqualFold(r.Repo, e.Repo) || (r.ID != 0 && r.ID == e.RepoID)
+	})
 }
 
 func (s *Service) fireEvent(ctx context.Context, a store.Automation, e event.Event, hop int) (store.Session, store.Prompt, error) {
