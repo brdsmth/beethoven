@@ -186,6 +186,28 @@ func TestDispatchEvents(t *testing.T) {
 	}
 }
 
+// A project's automations still fire after its repository is renamed:
+// events carry the new name, and the project knows the repository's id.
+func TestEventsFromARenamedRepository(t *testing.T) {
+	svc, env := setup(t)
+	project := store.Environment{ID: store.NewID(), Name: "App", Repos: []store.RepoRef{{Repo: "acme/app", ID: 42}}}
+	if err := env.DB.CreateEnvironment(ctx, &project); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := svc.Create(ctx, Spec{Name: "Review", Prompt: "Review it.", EnvironmentID: project.ID,
+		Trigger: &event.Trigger{Event: event.PROpened}, Enabled: true}, ""); err != nil {
+		t.Fatal(err)
+	}
+	pr := event.Event{Host: "github", Kind: event.PROpened, Repo: "acme/platform", RepoID: 42, Number: 3, Subject: "pr:3", Occurrence: "a"}
+	if got, err := svc.Dispatch(ctx, pr); err != nil || len(got) != 1 {
+		t.Errorf("after the rename: %+v, %v", got, err)
+	}
+	pr.RepoID, pr.Occurrence = 43, "b"
+	if got, _ := svc.Dispatch(ctx, pr); len(got) != 0 {
+		t.Errorf("another repository's event fired %d runs", len(got))
+	}
+}
+
 // A run finishing doesn't undo an edit made meanwhile: only the count of
 // failures and the pause change.
 func TestRunFinishingKeepsEdits(t *testing.T) {

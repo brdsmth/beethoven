@@ -70,7 +70,8 @@ func KindByID(id string) (Kind, bool) {
 type Event struct {
 	Host   string `json:"host"` // "github"
 	Kind   string `json:"kind"`
-	Repo   string `json:"repo"` // owner/name
+	Repo   string `json:"repo"`              // owner/name
+	RepoID int64  `json:"repo_id,omitempty"` // the host's id for it, which a rename doesn't change
 	Actor  string `json:"actor"`
 	Number int    `json:"number,omitempty"` // the issue's or pull request's
 	Title  string `json:"title,omitempty"`
