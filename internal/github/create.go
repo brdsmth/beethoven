@@ -157,8 +157,6 @@ func (c *Client) CreateRepo(ctx context.Context, nr NewRepo) (Repo, error) {
 	case err != nil:
 		return Repo{}, err
 	}
-	c.mu.Lock()
-	c.repos = nil // list it straight away
-	c.mu.Unlock()
+	c.ForgetRepos() // list it straight away
 	return out.repo(), nil
 }

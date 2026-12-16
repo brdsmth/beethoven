@@ -41,6 +41,7 @@ type Client struct {
 	EnvApp   *App         // a preconfigured app; takes precedence over one registered here
 
 	MergeableWait     time.Duration // before asking again for a pull request's mergeability; default 2s
+	RetryWait         time.Duration // before retrying a read GitHub failed to answer; default 300ms
 	RepoWebhookSecret string        // signs deliveries from repository webhooks when there's no app
 
 	mu        sync.Mutex
@@ -255,7 +256,8 @@ func (c *Client) User(ctx context.Context) (string, error) {
 }
 
 type Repo struct {
-	Repo          string `json:"repo"` // owner/name
+	ID            int64  `json:"id,omitempty"` // GitHub's, which a rename or transfer doesn't change
+	Repo          string `json:"repo"`         // owner/name
 	Description   string `json:"description,omitempty"`
 	Private       bool   `json:"private"`
 	DefaultBranch string `json:"default_branch"`
@@ -263,26 +265,31 @@ type Repo struct {
 }
 
 type repoJSON struct {
+	ID            int64     `json:"id"`
 	FullName      string    `json:"full_name"`
 	Description   string    `json:"description"`
 	Private       bool      `json:"private"`
 	Archived      bool      `json:"archived"`
 	DefaultBranch string    `json:"default_branch"`
 	PushedAt      time.Time `json:"pushed_at"`
-	Permissions   struct {
+	Permissions   *struct {
 		Push bool `json:"push"`
 	} `json:"permissions"`
 }
 
-func (r repoJSON) usable() bool { return !r.Archived && r.Permissions.Push }
+func (r repoJSON) usable() bool { return !r.Archived && r.Permissions != nil && r.Permissions.Push }
+
+// readOnly reports whether GitHub says the person can't push to r.
+func (r repoJSON) readOnly() bool { return r.Permissions != nil && !r.Permissions.Push }
 
 func (r repoJSON) repo() Repo {
-	return Repo{Repo: r.FullName, Description: r.Description, Private: r.Private, DefaultBranch: r.DefaultBranch, pushed: r.PushedAt}
+	return Repo{ID: r.ID, Repo: r.FullName, Description: r.Description, Private: r.Private, DefaultBranch: r.DefaultBranch, pushed: r.PushedAt}
 }
 
 // Repos lists repositories the server can work on, most recently pushed
 // first: with a connected app, those of its installations the person can
-// push to. The list is cached for five minutes.
+// push to. The list is cached for five minutes, or until GitHub says the
+// app's access changed or ForgetRepos is called.
 func (c *Client) Repos(ctx context.Context) ([]Repo, error) {
 	cn, err := c.connection(ctx)
 	if err != nil {
@@ -317,9 +324,19 @@ func (c *Client) Repos(ctx context.Context) ([]Repo, error) {
 	return out, nil
 }
 
+// ForgetRepos makes the next Repos ask GitHub again.
+func (c *Client) ForgetRepos() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.repos = nil
+}
+
+// maxPages bounds how much of a list is read, at 100 items a page.
+const maxPages = 50
+
 func (c *Client) userRepos(ctx context.Context, tok string) ([]Repo, error) {
 	var out []Repo
-	for page := 1; page <= 5; page++ {
+	for page := 1; page <= maxPages; page++ {
 		var batch []repoJSON
 		q := url.Values{"per_page": {"100"}, "page": {fmt.Sprint(page)}, "sort": {"pushed"},
 			"affiliation": {"owner,collaborator,organization_member"}}
@@ -345,13 +362,16 @@ func (c *Client) installationRepos(ctx context.Context, cn *conn, tok string) ([
 	}
 	var out []Repo
 	for _, in := range insts {
-		for page := 1; page <= 5; page++ {
+		if in.Suspended {
+			continue // GitHub refuses to list it, and the others still work
+		}
+		for page := 1; page <= maxPages; page++ {
 			var batch struct {
 				Repositories []repoJSON `json:"repositories"`
 			}
 			path := fmt.Sprintf("/user/installations/%d/repositories?per_page=100&page=%d", in.ID, page)
 			if err := c.call(ctx, tok, "GET", path, nil, &batch); err != nil {
-				return nil, err
+				return nil, fmt.Errorf("%s's repositories: %w", in.Account, err)
 			}
 			for _, r := range batch.Repositories {
 				if r.usable() {
@@ -467,8 +487,39 @@ func isNotFound(err error) bool {
 	return errors.As(err, &e) && e.Status == http.StatusNotFound
 }
 
-// call makes an API request authorized with token, if any.
+// call makes an API request authorized with token, if any. Reads are tried
+// up to three times while GitHub is briefly unreachable or failing.
 func (c *Client) call(ctx context.Context, token, method, path string, body, out any) error {
+	wait := c.RetryWait
+	if wait == 0 {
+		wait = 300 * time.Millisecond
+	}
+	for try := 1; ; try++ {
+		err := c.callOnce(ctx, token, method, path, body, out)
+		if err == nil || method != http.MethodGet || try == 3 || !transient(err) {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return err
+		case <-time.After(wait):
+		}
+		wait *= 3
+	}
+}
+
+// transient reports whether asking GitHub again soon may work. A timeout
+// isn't retried: it already took as long as anyone should wait.
+func transient(err error) bool {
+	var e *apiError
+	if errors.As(err, &e) {
+		return e.Status == http.StatusBadGateway || e.Status == http.StatusServiceUnavailable || e.Status == http.StatusGatewayTimeout
+	}
+	var u *url.Error
+	return errors.As(err, &u) && !u.Timeout() && !errors.Is(err, context.Canceled)
+}
+
+func (c *Client) callOnce(ctx context.Context, token, method, path string, body, out any) error {
 	var rd io.Reader
 	if body != nil {
 		b, _ := json.Marshal(body)
@@ -488,7 +539,10 @@ func (c *Client) call(ctx context.Context, token, method, path string, body, out
 		return err
 	}
 	defer resp.Body.Close()
-	data, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	data, err := io.ReadAll(io.LimitReader(resp.Body, 16<<20)) // a page of 100 repositories is half a megabyte or more
+	if err != nil {
+		return err
+	}
 	if resp.StatusCode >= 300 {
 		var e struct {
 			Message string `json:"message"`
@@ -502,7 +556,7 @@ func (c *Client) call(ctx context.Context, token, method, path string, body, out
 			msg += "; " + x.Message
 		}
 		return &apiError{Status: resp.StatusCode,
-			msg: fmt.Sprintf("github %s %s: %s: %s", method, strings.SplitN(path, "?", 2)[0], resp.Status, msg)}
+			msg: strings.TrimSuffix(fmt.Sprintf("github %s %s: %s: %s", method, strings.SplitN(path, "?", 2)[0], resp.Status, msg), ": ")}
 	}
 	if out != nil {
 		return json.Unmarshal(data, out)
