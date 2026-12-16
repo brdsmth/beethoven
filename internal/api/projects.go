@@ -158,6 +158,7 @@ func (s *Server) createProject(w http.ResponseWriter, r *http.Request) {
 		partly("not its environment", err)
 		return
 	}
+	env.Repos[0].ID = repo.ID
 	if err := s.M.Store().CreateEnvironment(ctx, &env); err != nil {
 		partly("not its environment", err)
 		return

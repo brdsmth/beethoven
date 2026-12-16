@@ -13,7 +13,6 @@ import (
 	"github.com/brdsmth/beethoven/internal/api"
 	"github.com/brdsmth/beethoven/internal/automation"
 	"github.com/brdsmth/beethoven/internal/fake"
-	"github.com/brdsmth/beethoven/internal/github"
 )
 
 // browser is a client with its own cookies.
@@ -45,7 +44,7 @@ func (b *browser) do(method, path, body string) (int, map[string]any, *http.Resp
 func TestSignIn(t *testing.T) {
 	env := fake.NewEnv(t)
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
-	s := &api.Server{M: env.M, Auto: automation.New(env.M, log), GitHub: github.New("test-token"), SignIn: true, Log: log}
+	s := &api.Server{M: env.M, Auto: automation.New(env.M, log), GitHub: offlineGitHub(t), SignIn: true, Log: log}
 	srv := httptest.NewServer(s.Handler())
 	t.Cleanup(srv.Close)
 	me, stranger := newBrowser(t, srv.URL), newBrowser(t, srv.URL)

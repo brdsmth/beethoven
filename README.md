@@ -207,6 +207,12 @@ copies its repositories and checks each out at `/workspace/<name>`; editing the 
 move existing sessions, but its scripts, secrets and settings are read live. A session can also
 target several repositories without a project, one, or none.
 
+Repositories are picked from those you can push to, or given as `owner/name` or a GitHub address, and
+checked with GitHub as you choose them: whether agents can reach them, push to them, and find the base
+branch, and if not, where to fix it. A project can't be saved with a new repository that nobody could
+start on; when GitHub can't be asked, it's saved and confirmed the next time. Projects remember
+GitHub's id for each repository, so a rename breaks neither their sessions nor their automations.
+
 **New projects.** **New project** (in the team switcher's menu) starts something from nothing:
 Beethoven creates the GitHub repository (private by default) with a first commit holding a README and
 the stack's `.gitignore`, and a project named after it, working on it, in the chosen team. The stack
@@ -278,8 +284,8 @@ metadata (read), and connecting takes the browser to GitHub and back: create (on
 preconfigured app; an admin does this), authorize, install. **Everyone connects their own GitHub
 account**, and a session works as the person who started it: the server clones and pushes with
 installation tokens it creates for one repository at a time, valid for an hour, and only through
-installations that person can access; public repositories the app isn't installed on are cloned
-anonymously. Pull requests, branch and repository lists use the person's own token, which refreshes
+installations that person can access. The token can only read when the person can't push to the
+repository themselves; public repositories the app isn't installed on are cloned anonymously. Pull requests, branch and repository lists use the person's own token, which refreshes
 itself. Someone who hasn't connected GitHub can't work on repositories; nobody borrows another
 person's access. Work no person asked for (the server's own token, a server nobody signs in to) acts
 as the owner.
@@ -512,7 +518,8 @@ HTML and SVG included, downloads, so a file can't run script as the person viewi
 | `/api/mcp-servers[/{id}]` | CRUD; header and env values write-only |
 | `GET /api/insights?days=&tz=&scope=&team=&repo=` | quality, usage, cost, pull requests and people of the last days, and the days before |
 | `GET /api/insights/reliability?…` | failures, prompt and sandbox times, tool errors and automations (admins) |
-| `GET /api/repos[/{owner}/{name}/branches]` | GitHub repositories and branches, for pickers |
+| `GET /api/repos?fresh=` · `/api/repos/{owner}/{name}/branches` | GitHub repositories and branches, for pickers |
+| `GET /api/repos/{owner}/{name}?branch=` | whether your sessions can work on a repository, and if not, why and where to fix it |
 | `/mcp` | agent tools (session tokens) |
 
 ## Development
