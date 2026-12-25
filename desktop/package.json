@@ -25,10 +25,11 @@
   "build": {
     "appId": "com.github.brdsmth.beethoven",
     "directories": { "output": "dist" },
+    "artifactName": "Beethoven-${version}-${os}-${arch}.${ext}",
     "files": ["out/**"],
     "npmRebuild": false,
     "protocols": [{ "name": "Beethoven", "schemes": ["beethoven"] }],
-    "mac": { "category": "public.app-category.developer-tools", "target": ["dmg", "zip"], "identity": "-", "hardenedRuntime": false },
+    "mac": { "category": "public.app-category.developer-tools", "target": ["dmg"], "identity": "-", "hardenedRuntime": false },
     "linux": { "category": "Development", "target": ["AppImage"] },
     "win": { "target": ["nsis"] }
   }
