@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 import { api, type Environment, type SettingsInfo, type SlackStatus } from './api';
+import { leaveFor } from './platform';
 import { useMe, useTeams } from './teams';
 import { ConfirmButton, Head, Spinner, ago, errText, fail, toast, useLoad } from './util';
 
@@ -14,7 +15,7 @@ const reachable = () => location.protocol === 'https:' && !/^(localhost|127\.|10
 
 async function addToSlack() {
   const r = await api<{ url: string }>('POST', '/api/slack/install', { base_url: location.origin });
-  location.assign(r.url);
+  leaveFor(r.url);
 }
 
 /** The step Slack returned the browser from, if it did. */
@@ -46,7 +47,7 @@ function CreateApp() {
     setBusy(true);
     try {
       const r = await api<{ next: string }>('POST', '/api/slack/app', { config_token: token.trim(), base_url: location.origin });
-      location.assign(r.next); // on to adding it to the workspace
+      leaveFor(r.next); // on to adding it to the workspace
     } catch (e) { fail(e); setBusy(false); }
   };
   return (

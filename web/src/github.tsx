@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { api, get, type GitHubStatus } from './api';
 import { adminNames, useAdmins } from './people';
+import { leaveFor, leavesForBrowser } from './platform';
 import { useMe } from './state';
 import { Spinner, errText, fail, useLoad } from './util';
 
@@ -25,11 +26,12 @@ const landing = () => {
 /** Sends the browser to GitHub to authorize the app. */
 export async function authorizeGitHub() {
   const r = await api<{ url: string }>('POST', '/api/github/authorize', { base_url: location.origin });
-  location.assign(r.url);
+  leaveFor(r.url);
 }
 
 /** Registers the server's own app: GitHub's form, already filled in. */
 async function registerApp(org: string, isPublic: boolean) {
+  if (leavesForBrowser) return leaveFor(SETTINGS); // GitHub returns to the browser that posted the form
   const r = await api<{ url: string; manifest: string }>('POST', '/api/github/app', { base_url: location.origin, org, public: isPublic });
   const form = Object.assign(document.createElement('form'), { method: 'post', action: r.url });
   form.append(Object.assign(document.createElement('input'), { type: 'hidden', name: 'manifest', value: r.manifest }));
