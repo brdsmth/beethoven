@@ -1,0 +1,40 @@
+# Orchestrator
+
+[Mastra](https://mastra.ai) workflows that chain Beethoven's work together. Mastra decides which pieces of work happen and
+in what order; AI-DLC decides how one piece gets done; Beethoven runs it and handles people. See
+[the design](../docs/aidlc-design.md).
+
+Steps only call Beethoven's API. Nothing about agents, sandboxes or approvals belongs here.
+
+## Run
+
+Needs Node 22.18 or later and a running Beethoven (`scripts/aidlc-playground.sh`).
+
+    npm install
+    npm run dev
+
+Then open Studio at http://127.0.0.1:4111 to start a workflow and follow it.
+
+| Variable | Default | For |
+|---|---|---|
+| `BEETHOVEN_URL` | `http://127.0.0.1:7171` | The Beethoven to use |
+| `BEETHOVEN_TOKEN` | none | An API token, if that Beethoven needs one |
+| `ANTHROPIC_API_KEY` | none | Triage. Without it every issue becomes AI-DLC work unless you choose a route |
+| `TRIAGE_MODEL` | `anthropic/claude-haiku-5-5` | Another triage model; its provider's key is needed instead |
+| `ORCHESTRATOR_DATA` | `~/.beethoven-aidlc/orchestrator` | Where paused runs are kept |
+
+It has no sign-in, so it only listens on this computer.
+
+## Workflows
+
+**issue**: triage → quick task or AI-DLC work → wait → summary. While people answer and approve in Beethoven the run is
+suspended, for days if need be. Every five seconds the watcher resumes the runs whose session is over.
+
+Its prompts are marked as software's (`source: "workflow"`), so AI-DLC won't take them as a person's answer or approval.
+
+A crash in the moment between starting a session and saving that it started leaves a run that never finishes. It isn't
+restarted automatically, because that could do the work twice.
+
+## Test
+
+    npm run typecheck && npm test
