@@ -212,17 +212,59 @@ if [ ! -x "$HOME/.local/bin/aidlc" ] || [ ! -d "$HOME/.local/share/aidlc/version
 fi
 "$HOME/.local/bin/aidlc" --version`,
 		Paths: []string{".local/share/aidlc", ".local/bin/aidlc"},
-		Prepare: `# AI-DLC's files, committed on their own so the work that follows stays readable.
+		Prepare: `# AI-DLC's files stay out of git: this clone excludes those it adds, and
+# hides its changes to those the project has. Its rules and each work's
+# records, in aidlc/, are the project's to commit.
 if [ ! -d .claude/skills/aidlc ]; then
-  aidlc config --project-dir "$PWD" --harness claude --mcp none --quiet
-  for f in .claude aidlc .gitattributes .gitignore aidlc.settings.json; do if [ -e "$f" ]; then git add "$f"; fi; done
-  git -c user.name=Beethoven -c user.email=beethoven@localhost commit -q -m "chore: set up AI-DLC"
+  tmp=$(mktemp -d)
+  mkdir -p "$(git rev-parse --git-path info)"
+  exclude=$(git rev-parse --git-path info/exclude)
+  git ls-files -o --exclude-standard | sort > "$tmp/before"
+  # Its setup refuses a project that has its own of this file: use both.
+  if [ -f .claude/CLAUDE.md ]; then mv .claude/CLAUDE.md "$tmp/claude.md"; fi
+  for f in .gitignore .gitattributes; do if [ -f "$f" ]; then cp -p "$f" "$tmp/$f"; fi; done
+  ok=1
+  aidlc config --project-dir "$PWD" --harness claude --mcp none --quiet || ok=
+  if [ -f "$tmp/claude.md" ]; then
+    if [ -f .claude/CLAUDE.md ]; then printf '\n' >> .claude/CLAUDE.md; fi
+    cat "$tmp/claude.md" >> .claude/CLAUDE.md
+  fi
+  if [ -f .gitignore ]; then sed -n '/^# BEGIN AI-DLC/,/^# END AI-DLC/p' .gitignore >> "$exclude"; fi
+  for f in .gitignore .gitattributes; do
+    if [ -f "$tmp/$f" ]; then cp -p "$tmp/$f" "$f"; else rm -f "$f"; fi
+  done
+  git ls-files -o --exclude-standard -- .claude aidlc.settings.json | sort | comm -13 "$tmp/before" - | sed 's|^|/|' >> "$exclude"
+  git ls-files -m -- .claude | while IFS= read -r f; do git update-index --skip-worktree -- "$f"; done
+  rm -rf "$tmp"
+  [ -n "$ok" ]
+  # AI-DLC builds units in worktrees, which only get what is committed: give
+  # each new one a copy. Hooks the project keeps in its own files are left be.
+  hook="$(git rev-parse --absolute-git-dir)/hooks/post-checkout"
+  if [ ! -e "$hook" ]; then
+    mkdir -p "$(dirname "$hook")"
+    cat > "$hook" <<'HOOK'
+#!/bin/sh
+main=$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")
+if [ -d .claude/skills/aidlc ] || [ ! -d "$main/.claude/skills/aidlc" ]; then exit 0; fi
+mkdir -p .claude && cp -R "$main/.claude/." .claude/
+git ls-files -m -- .claude | while IFS= read -r f; do git update-index --skip-worktree -- "$f"; done
+HOOK
+    chmod +x "$hook"
+  fi
+  if [ -d aidlc ]; then git add aidlc; fi
+  if ! git diff --cached --quiet -- aidlc; then
+    git -c user.name=Beethoven -c user.email=beethoven@localhost commit -q -m "chore: set up AI-DLC" -- aidlc
+  fi
 fi`,
 		Detect: `[ -d .claude/skills/aidlc ]`,
 		Skill: `# AI-DLC in this sandbox
 
 The aidlc command is installed and the project is set up for it. A person starts or resumes a workflow with
 ` + "`/aidlc <what to build>`" + `; ` + "`/aidlc --status`" + ` shows where it stands and ` + "`aidlc doctor`" + ` checks the setup.
+
+AI-DLC's own files in .claude/ are kept out of git, and so are its changes to the project's .claude/CLAUDE.md and
+.claude/settings.json: to change either for the project, ask the person first. Commit what a workflow writes in aidlc/
+together with the work it is about, and before opening a pull request.
 
 There is no question picker here. Put a question or an approval gate in your final message, as a numbered list
 with every choice, and end your turn: the person's answer is the next prompt. Never answer or approve for them.`,
