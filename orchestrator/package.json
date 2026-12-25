@@ -17,6 +17,7 @@
   },
   "devDependencies": {
     "@types/node": "24.19.5",
+    "hono": "4.13.28",
     "mastra": "1.44.1",
     "typescript": "7.1.2"
   }

@@ -4,6 +4,7 @@ bin
 web/node_modules
 web/dist
 desktop
+orchestrator
 .gstack
 *.md
 !README.md

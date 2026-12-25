@@ -5,12 +5,16 @@ import { Mastra } from '@mastra/core/mastra';
 import { LibSQLStore } from '@mastra/libsql';
 import { MastraStorageExporter, Observability, SensitiveDataFilter } from '@mastra/observability';
 import { beethovenAgent } from './agents/beethoven.ts';
+import { requireToken } from './token.ts';
 import { turnsRoute } from './turns.ts';
 import { watch } from './watcher.ts';
 import { issueWorkflow } from './workflows/issue.ts';
 
 const dir = process.env.ORCHESTRATOR_DATA ?? join(homedir(), '.beethoven-aidlc', 'orchestrator');
 mkdirSync(dir, { recursive: true, mode: 0o700 }); // traces hold what the agent read and ran
+
+const token = process.env.ORCHESTRATOR_TOKEN;
+process.env.MASTRA_AUTO_DETECT_URL ??= 'true'; // Studio calls the address it was opened at
 
 export const mastra = new Mastra({
   agents: { beethovenAgent },
@@ -19,8 +23,14 @@ export const mastra = new Mastra({
   observability: new Observability({
     configs: { local: { serviceName: 'beethoven', exporters: [new MastraStorageExporter()], spanOutputProcessors: [new SensitiveDataFilter()] } },
   }),
-  // Its API starts agents and has no sign-in, so only this computer can reach it.
-  server: { host: '127.0.0.1', port: Number(process.env.PORT ?? 4111), apiRoutes: [turnsRoute] },
+  // Its API starts work and its traces are private. With a token everything
+  // but /health needs it, and other computers may connect; without one only
+  // this computer can. Studio is under Beethoven's own address, at /mastra,
+  // which signs people in and adds the token.
+  server: {
+    host: token ? '::' : '127.0.0.1', port: Number(process.env.PORT ?? 4111),
+    studioBase: '/mastra', apiPrefix: '/mastra/api', apiRoutes: [turnsRoute], middleware: token ? [requireToken(token)] : [],
+  },
 });
 
 watch(mastra);
