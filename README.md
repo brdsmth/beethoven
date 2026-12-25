@@ -66,6 +66,27 @@ address for GitHub, Slack and its sandboxes. Optionally, set the service's healt
 session waits a few minutes while Modal builds the sandbox image; Beethoven starts building it as soon
 as the server starts. Until Modal is configured the server runs, and sessions explain what's missing.
 
+#### With Mastra beside it
+
+Optional. [Mastra](orchestrator/README.md) then defines and drives the agent and keeps a trace of every turn. Every session
+depends on it: without it prompts wait 20 seconds and fail, and redeploying it ends the turns that are running.
+
+Add a second service, `mastra`, to the same Railway project, from the same repository with `/orchestrator` as its root directory
+and watch paths `/orchestrator/**`. Give it a volume at `/data`, the healthcheck path `/health`, no public domain, and:
+
+| Service | Variable | Value |
+|---|---|---|
+| `mastra` | `PORT` | `4111` |
+| | `ORCHESTRATOR_TOKEN` | `${{secret(48)}}` |
+| | `BEETHOVEN_URL` | `http://${{beethoven.RAILWAY_PRIVATE_DOMAIN}}:${{beethoven.PORT}}` |
+| | `BEETHOVEN_TOKEN` | `${{beethoven.BEETHOVEN_TOKEN}}`, for the issue workflow |
+| `beethoven` | `PORT` | the port its domain already points to, usually `8080` |
+| | `BEETHOVEN_AGENT_URL` | `http://${{mastra.RAILWAY_PRIVATE_DOMAIN}}:4111` |
+| | `BEETHOVEN_AGENT_TOKEN` | `${{mastra.ORCHESTRATOR_TOKEN}}` |
+
+The server's owner opens Mastra Studio from **Traces** in Beethoven's sidebar. Traces hold every session, private ones included.
+To go back, remove `BEETHOVEN_AGENT_URL`.
+
 ### On a machine with Docker
 
 Use the [quick start](#quick-start) on a Mac or Linux machine with Docker, or run the server's image
@@ -457,6 +478,7 @@ downloaded to another Mac is blocked by Gatekeeper.
 | `BEETHOVEN_SANDBOX_URL` | Docker: `http://host.docker.internal:<port>`; Modal: `BEETHOVEN_URL` | the server as seen from sandboxes |
 | `BEETHOVEN_IDLE` | `10m` | stop idle sandboxes after |
 | `BEETHOVEN_TURN_TIMEOUT` | `2h` | limit for one prompt |
+| `BEETHOVEN_AGENT_URL`, `BEETHOVEN_AGENT_TOKEN` | — | [Mastra](#with-mastra-beside-it), if it drives the agent, and its `ORCHESTRATOR_TOKEN` |
 | `BEETHOVEN_MODEL` | — | initial default model; then edit it in Settings |
 | `BEETHOVEN_GITHUB_APP` | — | a preconfigured GitHub App: its credentials as JSON, or a file (see [GitHub](#github)) |
 | `BEETHOVEN_SLACK_APP` | — | a preconfigured Slack app: its credentials as JSON, or a file (see [Slack](#slack)) |
