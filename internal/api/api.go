@@ -43,8 +43,9 @@ type Server struct {
 	Log      *slog.Logger
 	Version  string
 
-	flows flows    // GitHub round trips in progress
-	tries throttle // failed sign-ins
+	flows    flows    // GitHub round trips in progress
+	tries    throttle // failed sign-ins
+	handoffs handoffs // desktop sign-ins in progress
 }
 
 type Info struct {
@@ -76,6 +77,8 @@ func (s *Server) Handler() http.Handler {
 	open("POST /api/auth/setup", s.setup)
 	open("POST /api/auth/login", s.login)
 	open("POST /api/auth/logout", s.logout)
+	open("POST /api/auth/desktop", s.startDesktop)
+	open("POST /api/auth/desktop/finish", s.finishDesktop)
 	open("GET /api/auth/invite", s.inviteInfo)
 	open("POST /api/auth/invite", s.acceptInvite)
 	open("POST /api/auth/invite/join", s.joinInvite)
