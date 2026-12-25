@@ -371,6 +371,7 @@ func accountOf(r *http.Request) string {
 // multipart form, it can attach files (see decodeWithFiles).
 type createReq struct {
 	Prompt        string          `json:"prompt"`
+	Mode          string          `json:"mode"` // work: through AI-DLC; quick, the default: straight away
 	EnvironmentID string          `json:"environment_id"`
 	Repos         []store.RepoRef `json:"repos"`
 	Repo          string          `json:"repo"`
@@ -407,7 +408,7 @@ func (s *Server) createSession(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	sess, p, err := s.M.Submit(r.Context(), session.Request{Prompt: in.Prompt, Attachments: files,
+	sess, p, err := s.M.Submit(r.Context(), session.Request{Prompt: in.Prompt, Mode: in.Mode, Attachments: files,
 		EnvironmentID: in.EnvironmentID, Repos: in.Repos, Model: in.Model, Effort: in.Effort, Title: in.Title,
 		Author: s.author(r), AccountID: accountOf(r), TeamID: team, Visibility: visibilityFor(r, team, in.Visibility),
 		Source: in.Source})

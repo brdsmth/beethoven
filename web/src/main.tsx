@@ -19,7 +19,7 @@ import { Settings } from './settings';
 import { Sidebar } from './sidebar';
 import { GetStarted, Tour, startersFor, unprepared } from './welcome';
 import {
-  EffortSelect, ModelField, Toasts, fail, go, hashParam, modEnter, readPref, setEfforts, title, useRoute, writePref,
+  EffortSelect, ModelField, Seg, Toasts, fail, go, hashParam, modEnter, readPref, setEfforts, title, useRoute, writePref,
 } from './util';
 
 // Root asks who is signed in before showing anything; a 401 later (signed
@@ -140,6 +140,7 @@ function NewSession({ info }: { info?: Info }) {
   const first = !!me?.onboarding && !me.onboarding.started;
   const [opened] = useState(() => first && !!hashParam('first')); // from getting started
   const [prompt, setPrompt] = useState(() => (opened && me?.onboarding?.prompt) || '');
+  const [mode, setMode] = useState<'work' | 'quick'>(first ? 'quick' : 'work'); // first sessions look around
   const [model, setModel] = useState('');
   const [effort, setEffort] = useState('');
   const [busy, setBusy] = useState(false);
@@ -170,14 +171,16 @@ function NewSession({ info }: { info?: Info }) {
     if (opened && !me?.onboarding?.prompt && project && unprepared(project)) setPrompt(p => p || starters[0].prompt);
   }, [project?.id]);
   const empty = !prompt.trim() && !f.files.length;
-  const problem = targetProblem(target);
+  const problem = targetProblem(target)
+    || (mode === 'work' && target.kind === 'repos' && toTarget(target).repos.length > 1 ? 'AI-DLC work needs a single repository.' : '')
+    || (mode === 'work' && !prompt.trim() && f.files.length ? 'Say what to build with the files.' : '');
   const submit = async () => {
     if (empty || problem || busy) return;
     setBusy(true);
     try {
       const t = toTarget(target);
       const r = await api<{ session: Session }>('POST', '/api/sessions', withFiles({
-        prompt, model, effort, ...(t.environment_id ? { environment_id: t.environment_id } : { repos: t.repos }),
+        prompt, mode, model, effort, ...(t.environment_id ? { environment_id: t.environment_id } : { repos: t.repos }),
         team_id: chosen, visibility,
       }, f.files));
       writePref(TARGET_PREF, target);
@@ -199,8 +202,14 @@ function NewSession({ info }: { info?: Info }) {
             <span>Change it if you like, or pick something else below.</span>
           </div>
         )}
+        <div class="field">
+          <Seg value={mode} set={setMode} options={[['work', 'AI-DLC work'], ['quick', 'Quick task']]} />
+          <span class="hint">{mode === 'work'
+            ? 'For features and bigger fixes. It asks questions, then stops for your approval at each stage.'
+            : 'For small fixes and questions. The agent does it straight away.'}</span>
+        </div>
         <div class={'prompt-box' + (f.over ? ' dropping' : '')}>
-          <textarea class="big" rows={8} autoFocus placeholder="What should the agent do?" value={prompt}
+          <textarea class="big" rows={8} autoFocus placeholder={mode === 'work' ? 'What should be built or changed?' : 'What should the agent do?'} value={prompt}
             onInput={e => setPrompt(e.currentTarget.value)} onKeyDown={modEnter(submit)} onPaste={f.onPaste} />
           <div class="prompt-files">
             <PendingFiles files={f.files} remove={f.remove} />

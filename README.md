@@ -481,7 +481,7 @@ HTML and SVG included, downloads, so a file can't run script as the person viewi
 
 | | |
 |---|---|
-| `GET/POST /api/sessions` | list (`?team=` ids or `workspace`, `?mine=1`, `?q=` title, `?archived=1` or `all`); create `{prompt, environment_id \| repos, model, effort, title, team_id, visibility}`; `team_id` defaults to the project's team, else the person's default team; `"workspace"` asks for none |
+| `GET/POST /api/sessions` | list (`?team=` ids or `workspace`, `?mine=1`, `?q=` title, `?archived=1` or `all`); create `{prompt, mode: work \| quick, environment_id \| repos, model, effort, title, team_id, visibility}`; `team_id` defaults to the project's team, else the person's default team; `"workspace"` asks for none |
 | `GET /api/sessions/{id}` | session, prompts and pull requests |
 | `POST /api/sessions/{id}/prompts` | queue `{content, model}` |
 | | to attach files to either, send a multipart form: the JSON in a `request` field, each file in a `file` field |

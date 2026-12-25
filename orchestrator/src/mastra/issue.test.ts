@@ -40,7 +40,8 @@ test('work waits for people across a restart, then finishes', async () => {
   const run = await open().getWorkflow('issueWorkflow').createRun();
   const r = await run.start({ inputData: { title: 'Add export', body: 'As CSV.', repo: 'a/b', workflow: 'express' } });
   assert.equal(r.status, 'suspended');
-  assert.match(posted[0].prompt, /^\/aidlc express Add export\n\nAs CSV\.$/);
+  assert.equal(posted[0].prompt, 'express Add export\n\nAs CSV.');
+  assert.equal(posted[0].mode, 'work');
   assert.equal(posted[0].source, 'workflow');
 
   const later = open(); // a new process, with only the database
