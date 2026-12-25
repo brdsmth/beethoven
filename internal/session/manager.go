@@ -92,6 +92,8 @@ type Config struct {
 	MaxDepth    int               // child session nesting limit
 	Committer   store.Author      // git committer; prompt authors are the commit authors
 	Env         map[string]string // base sandbox environment; secrets override it
+	AgentURL    string            // the Mastra server that defines and drives the agent; empty: Beethoven does
+	AgentWait   time.Duration     // how long a turn waits for that server to come back, as when it restarts
 	CacheDir    string            // where installed capabilities are kept for later sandboxes; empty: nowhere
 }
 
@@ -108,6 +110,8 @@ type Manager struct {
 	cancel context.CancelFunc
 	turns  sync.WaitGroup
 
+	agentTurns sync.Map // turns Mastra is running, *agentTurn by key
+
 	mu        sync.Mutex
 	waitMu    sync.Mutex           // guards waited
 	waited    map[string]time.Time // comments Origin waited for, by URL
@@ -121,6 +125,9 @@ func New(cfg Config, db *store.Store, box sandbox.Provider, h agent.Harness, scm
 	}
 	if cfg.TurnTimeout == 0 {
 		cfg.TurnTimeout = 2 * time.Hour
+	}
+	if cfg.AgentWait == 0 {
+		cfg.AgentWait = 20 * time.Second
 	}
 	if cfg.MaxDepth == 0 {
 		cfg.MaxDepth = 2

@@ -187,6 +187,7 @@ func (s *Server) Handler() http.Handler {
 		mux.HandleFunc("GET /slack/{step}", returnTo("slack"))
 	}
 	mux.Handle("/mcp", tools.Handler(s.M))
+	mux.HandleFunc("POST "+session.AgentProcessPath, s.M.AgentProcess) // by a turn's own key
 	api("/api/", func(w http.ResponseWriter, r *http.Request) { fail(w, http.StatusNotFound, "no such endpoint") })
 	mux.Handle("/", s.static())
 	return mux

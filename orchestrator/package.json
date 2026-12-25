@@ -5,11 +5,14 @@
   "scripts": {
     "dev": "MASTRA_TELEMETRY_DISABLED=1 mastra dev",
     "typecheck": "tsc --noEmit",
-    "test": "node --test src/**/*.test.ts"
+    "test": "node --test \"src/**/*.test.ts\""
   },
   "dependencies": {
+    "@anthropic-ai/claude-agent-sdk": "0.3.358",
+    "@mastra/claude": "0.3.5",
     "@mastra/core": "1.91.0",
     "@mastra/libsql": "1.35.1",
+    "@mastra/observability": "1.25.3",
     "zod": "4.6.7"
   },
   "devDependencies": {
