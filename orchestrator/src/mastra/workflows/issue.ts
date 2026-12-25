@@ -33,7 +33,7 @@ const begin = createStep({
   execute: async ({ inputData: i }) => {
     const issue = [i.title, i.body, i.url && `Issue: ${i.url}`].filter(Boolean).join('\n\n');
     const s = await beethoven.start({
-      prompt: i.route === 'work' ? `/aidlc ${i.workflow} ${issue}` : issue,
+      prompt: i.route === 'work' ? `${i.workflow} ${issue}` : issue, mode: i.route,
       title: i.title, repo: i.repo, environment_id: i.environment_id,
     });
     return { title: i.title, session_id: s.id, route: i.route, reason: i.reason };

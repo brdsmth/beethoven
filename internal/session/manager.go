@@ -200,6 +200,7 @@ func (m *Manager) Shutdown(timeout time.Duration) {
 // a list of repositories, or (with neither) a scratch workspace.
 type Request struct {
 	Prompt        string
+	Mode          string             // ModeWork or ModeQuick; "" = quick
 	Attachments   []store.Attachment // files for the agent: a name, a declared type and the content
 	EnvironmentID string
 	Repos         []store.RepoRef // the first is the primary
@@ -223,6 +224,9 @@ func (m *Manager) Submit(ctx context.Context, r Request) (store.Session, store.P
 	if strings.TrimSpace(r.Prompt) == "" && len(r.Attachments) == 0 {
 		return store.Session{}, store.Prompt{}, fmt.Errorf("%w: empty prompt", ErrInvalid)
 	}
+	if err := validateMode(r); err != nil {
+		return store.Session{}, store.Prompt{}, err
+	}
 	in := PromptInput{Content: r.Prompt, Attachments: r.Attachments, Author: r.Author, AccountID: r.AccountID,
 		Source: r.Source, DedupKey: r.DedupKey, AutomationID: r.AutomationID, Hop: r.Hop}
 	if r.Key != "" {
@@ -243,6 +247,12 @@ func (m *Manager) Submit(ctx context.Context, r Request) (store.Session, store.P
 		}
 		if err != nil {
 			return s, store.Prompt{}, err
+		}
+		if r.Mode == ModeWork {
+			if err := m.setUpWork(ctx, s); err != nil {
+				return s, store.Prompt{}, err
+			}
+			in.Content = workPrompt(r.Prompt)
 		}
 		p, err := m.Enqueue(ctx, s.ID, in)
 		return s, p, err
@@ -308,6 +318,10 @@ func (m *Manager) create(ctx context.Context, r Request) (store.Session, error) 
 	repos, err := ValidateRepos(r.Repos)
 	if err != nil {
 		return store.Session{}, err
+	}
+	if r.Mode == ModeWork && len(repos) > 1 {
+		// AI-DLC lives in one project; with several the agent works above them.
+		return store.Session{}, fmt.Errorf("%w: AI-DLC work needs a single repository; start a quick task to use several", ErrInvalid)
 	}
 	eff, err := m.Effective(ctx, r.EnvironmentID)
 	if err != nil {

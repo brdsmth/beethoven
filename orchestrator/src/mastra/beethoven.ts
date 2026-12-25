@@ -30,7 +30,7 @@ async function call(method: string, path: string, body?: unknown): Promise<unkno
 }
 
 /** Starts a session. "workflow" marks it as software's, so its prompt can't pass for a person's answer or approval. */
-export async function start(input: { prompt: string; title: string; repo?: string; environment_id?: string }): Promise<Session> {
+export async function start(input: { prompt: string; mode: 'work' | 'quick'; title: string; repo?: string; environment_id?: string }): Promise<Session> {
   const r = await call('POST', '/api/sessions', { ...input, source: 'workflow' });
   return z.object({ session: sessionSchema }).parse(r).session;
 }
