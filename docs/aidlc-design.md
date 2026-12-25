@@ -116,11 +116,16 @@ Rules:
 
 ## Where files live
 
-| | Kept in | In the pull request |
+Today, and where it is going (step 3):
+
+| | Today (built) | Step 3 |
 |---|---|---|
-| AI-DLC's own files (`.claude/`, 334,000 lines) | Each sandbox, from the pinned capability | No, excluded through `.git/info/exclude` |
-| A work's records | Beethoven, saved after each turn | No; the PR description summarises and links to them |
-| Rules and lessons (`memory/`) | Beethoven, per project | No |
+| AI-DLC's own files (`.claude/`, 334,000 lines) | Each sandbox, from the pinned capability; excluded through `.git/info/exclude` | The same |
+| A work's records | Committed with the work, in `aidlc/` | Beethoven, saved after each turn; the PR description summarises and links to them |
+| Rules and lessons (`memory/`) | Committed: 8 files, 392 lines at first | Beethoven, per project |
+
+Where a project has its own `.claude/CLAUDE.md` or `.claude/settings.json`, the sandbox's copy has AI-DLC's part added and git is
+told to ignore the difference. Worktrees get their own copy of `.claude/` through a `post-checkout` hook.
 
 A work writes only its own record folder, so two works in a project don't collide there. Rule changes are
 merged into the project when the work finishes; if the same rule changed meanwhile, a person chooses.
@@ -147,7 +152,7 @@ and waits for all of them. How their branches are merged is still to be designed
    What is asked is kept on the session (`work`); a `requests` table with who answered and when comes with step 4.
 2. **First Mastra workflow (built).** Issue → triage → quick task or work → summary, started by hand. *Still to do*: start it from
    a GitHub issue, post the summary to Slack.
-3. **Storage.** Exclude AI-DLC's files, save and restore records and rules. *Done when* deleting a sandbox mid-work loses nothing
+3. **Storage.** Exclude AI-DLC's files (built), save and restore records and rules. *Done when* deleting a sandbox mid-work loses nothing
    but uncommitted code, and the PR holds only the change.
 4. **Work first.** `works`, the new home, the workflow picker, turning a quick task into work, Slack buttons, automations, Insights.
 5. **Parallel units**, on Mastra.
@@ -172,7 +177,8 @@ Not tested yet, and what each could change:
 
 - The Mastra agent on Modal sandboxes; only Docker was tried.
 - Triage by a model (no key was set).
-- Building in unit worktrees, which don't contain the excluded `.claude/` (step 3). If builders need it, link it in.
+- Building units in worktrees from start to finish. A new worktree gets AI-DLC's files and its doctor passes there, unless the
+  project keeps its git hooks in its own files (`core.hooksPath`).
 - Records outside git for a whole workflow: some checks may want them committed (step 3). If so, use a local-only branch.
 - Several repositories: AI-DLC expects its records beside them in `/workspace` (step 3).
 - Our own Standard scope (step 4). `express` is the fallback.
