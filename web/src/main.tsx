@@ -6,11 +6,13 @@ import {
 } from './api';
 import { AttachButton, PendingFiles, useFiles } from './attach';
 import { AutomationEdit, Automations } from './automations';
+import { DesktopSignIn } from './desktop';
 import { GitHubReturn, GitHubSetup, githubStep } from './github';
 import { Insights } from './insights';
 import { InviteAccept } from './invite';
 import { adminNames, useAdmins } from './people';
 import { TeamMark, WORKSPACE, scopeTeam, useMe, useScope, useTeams } from './teams';
+import { signInWithBrowser } from './platform';
 import { NewProject } from './project';
 import { SlackReturn, slackStep } from './slack';
 import { TARGET_PREF, TargetPicker, fromTarget, targetProblem, toTarget, type Pick } from './pickers';
@@ -19,7 +21,7 @@ import { Settings } from './settings';
 import { Sidebar } from './sidebar';
 import { GetStarted, Tour, startersFor, unprepared } from './welcome';
 import {
-  EffortSelect, ModelField, Seg, Toasts, fail, go, hashParam, modEnter, readPref, setEfforts, title, useRoute, writePref,
+  EffortSelect, ModelField, Seg, Toasts, errText, fail, go, hashParam, modEnter, readPref, setEfforts, title, useRoute, writePref,
 } from './util';
 
 // Root asks who is signed in before showing anything; a 401 later (signed
@@ -36,6 +38,7 @@ function Root() {
   if (route[0] === 'invite' && route[1]) return <InviteAccept token={route[1]} />;
   if (!auth) return error ? <div class="auth"><p class="auth-error" role="alert">Can't reach the server: {error}</p></div> : null;
   if (auth.required && !auth.account) return <SignIn setup={auth.setup} done={a => { setAuth(a); setMe(a); }} />;
+  if (route[0] === 'desktop' && route[1]) return <DesktopSignIn challenge={route[1]} account={auth.account} />;
   return <App account={auth.account} />;
 }
 
@@ -69,6 +72,12 @@ function SignIn({ setup, done }: { setup: boolean; done: (a: AuthState) => void 
           <h1>{setup ? 'Create your account' : 'Sign in'}</h1>
           {setup && <p class="muted">This server is new. The account you create now owns it; you'll sign in with it from then on.</p>}
         </div>
+        {signInWithBrowser && !setup && (
+          <>
+            <button type="button" class="btn primary block" onClick={() => signInWithBrowser!().catch(e => setError(errText(e)))}>Sign in with your browser</button>
+            <p class="auth-or muted">or here, with your password</p>
+          </>
+        )}
         {setup && (
           <label class="field"><span class="field-label">Name</span>
             <input id="auth-name" name="name" autoFocus autoComplete="name" value={f.name} onInput={field('name')} />
@@ -84,7 +93,7 @@ function SignIn({ setup, done }: { setup: boolean; done: (a: AuthState) => void 
           {setup && <span class="hint">At least 8 characters.</span>}
         </label>
         {error && <p class="auth-error" role="alert">{error}</p>}
-        <button class="btn primary block" disabled={busy}>
+        <button class={'btn block' + (signInWithBrowser && !setup ? '' : ' primary')} disabled={busy}>
           {busy ? (setup ? 'Creating…' : 'Signing in…') : setup ? 'Create account' : 'Sign in'}
         </button>
       </form>
