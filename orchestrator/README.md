@@ -8,8 +8,15 @@ together. See [the design](../docs/aidlc-design.md).
 `src/mastra/agents/beethoven.ts` defines the agent every session runs: its instructions, model and effort. Edit it and the next
 turn uses it. A model or effort picked in Beethoven wins over the one here.
 
+The instructions can also be edited in Studio, under **Agents → Beethoven → Editor → System Prompt**. A saved draft changes
+nothing; once published, every session's next turn uses it, and later changes to the ones in the code have no effect. The
+editor's other tabs, such as Tools, don't reach this agent.
+
 It is Claude Code, running in the session's sandbox and signed in with what is set in Beethoven, a Claude subscription included.
 Studio's own chat can't run it, because it has no sandbox: start a session in Beethoven, then find it under **Traces**.
+
+**Logs** has a line for each turn's start and end, linked to its trace, and **Metrics** has tokens, time and errors. All three are
+kept in `observability.duckdb`, which only one process can open. If it is ever damaged, Mastra renames it and starts a new one.
 
 In production (`Dockerfile`), Studio is only reachable through Beethoven, at `/mastra`. See
 [the setup](../README.md#with-mastra-beside-it).
@@ -31,7 +38,7 @@ Then open **Traces** in Beethoven, or http://127.0.0.1:4111/mastra, to start a w
 | `BEETHOVEN_TOKEN` | none | An API token, if that Beethoven needs one |
 | `ANTHROPIC_API_KEY` | none | Triage. Without it every issue becomes AI-DLC work unless you choose a route |
 | `TRIAGE_MODEL` | `anthropic/claude-haiku-5-5` | Another triage model; its provider's key is needed instead |
-| `ORCHESTRATOR_DATA` | `~/.beethoven-aidlc/orchestrator` | Where paused runs are kept |
+| `ORCHESTRATOR_DATA` | `~/.beethoven-aidlc/orchestrator` | Where paused runs, edited instructions, traces, logs and metrics are kept |
 
 It has no sign-in, so it only listens on this computer.
 

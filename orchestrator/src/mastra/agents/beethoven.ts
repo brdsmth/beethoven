@@ -32,3 +32,6 @@ export const beethovenAgent = new ClaudeSDKAgent({
     },
   },
 });
+
+// The Claude agent tells Mastra it has no instructions. Studio's editor starts from these.
+beethovenAgent.__updateInstructions(instructions);

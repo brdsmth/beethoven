@@ -85,6 +85,7 @@ and watch paths `/orchestrator/**`. Give it a volume at `/data`, the healthcheck
 | | `BEETHOVEN_AGENT_TOKEN` | `${{mastra.ORCHESTRATOR_TOKEN}}` |
 
 The server's owner opens Mastra Studio from **Traces** in Beethoven's sidebar. Traces hold every session, private ones included.
+Publishing an edit to the agent's instructions there changes every session on the server.
 To go back, remove `BEETHOVEN_AGENT_URL`.
 
 ### On a machine with Docker
