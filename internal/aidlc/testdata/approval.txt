@@ -1,0 +1,315 @@
+::file 213 aidlc/spaces/default/intents/intents.json
+[
+  {
+    "uuid": "01a2ad83-4e36-72ec-b883-4085ee5c2b33",
+    "slug": "python-todo-cli",
+    "dirName": "261225-python-todo-cli",
+    "scope": "express",
+    "status": "in-flight",
+    "request": "166ffdf6"
+  }
+]
+::file 23 aidlc/spaces/default/intents/active-intent
+261225-python-todo-cli
+::file 3923 aidlc/spaces/default/intents/261225-python-todo-cli/aidlc-state.md
+# AI-DLC State Tracking
+
+## Project Information
+- **Project**: Build a tiny command-line to-do list in Python
+- **Project Description Source**: project-description.json
+- **Project Type**: Greenfield
+- **Project Type Source**: workspace scan
+- **Scope**: express
+- **Start Date**: 2026-12-25T14:03:13Z
+- **Question Id**: 166ffdf6
+- **State Version**: 8
+- **Active Agent**: aidlc-developer-agent
+- **Worktree Path**:
+- **Bolt Refs**:
+- **Practices Affirmed Timestamp**:
+
+## Scope Configuration
+- **Stages to Execute**: 0.1 (workspace-scaffold), 0.2 (workspace-detection), 0.3 (state-init), 2.3 (requirements-analysis), 3.5 (code-generation), 3.6 (build-and-test), 4.1 (deployment-pipeline), 4.3 (deployment-execution), 4.4 (observability-setup)
+- **Stages to Skip**: 1.1 (intent-capture), 1.2 (market-research), 1.3 (feasibility), 1.4 (scope-definition), 1.5 (team-formation), 1.6 (rough-mockups), 1.7 (approval-handoff), 2.2 (practices-discovery), 2.4 (user-stories), 2.5 (refined-mockups), 2.6 (domain-design), 2.7 (units-generation), 2.8 (contract-design), 2.9 (delivery-planning), 3.1 (functional-design), 3.2 (nfr-requirements), 3.3 (nfr-design), 3.4 (infrastructure-design), 3.7 (ci-pipeline), 4.2 (environment-provisioning), 4.5 (incident-response), 4.6 (performance-validation), 4.7 (feedback-optimization), 2.1 (reverse-engineering — greenfield)
+- **Depth**: Minimal
+- **Test Strategy**: Minimal
+- **Review Override**: 
+- **Guard Policy**: off (from scope express)
+- **Sensors**: off (from scope express)
+- **Learnings**: off (from scope express)
+- **Summary Confirmation**: off (from scope express)
+- **Plan Approval**: off (from scope express)
+- **Collaborators**: off (from scope express)
+
+## Workspace State
+- **Project Root**: .
+- **Languages**: Unknown
+- **Frameworks**: Unknown
+- **Build System**: Unknown
+
+## Execution Plan Summary
+- **Total Stages**: 9
+- **Completed**: 4
+- **In Progress**: code-generation
+
+## Runtime State
+- **Revision Count**: 0
+
+## Phase Progress
+<!-- Status values: Pending, Active, Verified, Skipped -->
+
+- **Initialization**: Verified
+- **Ideation**: Skipped
+- **Inception**: Verified
+- **Construction**: Active
+- **Operation**: Pending
+
+## Stage Progress
+<!-- Checkbox states: [ ] not started, [-] in progress, [?] awaiting approval (gate open), [R] revising (user rejected gate), [x] completed, [S] skipped via --stage/--phase jump -->
+
+### INITIALIZATION PHASE
+- [x] workspace-scaffold — EXECUTE
+- [x] workspace-detection — EXECUTE
+- [x] state-init — EXECUTE
+
+### IDEATION PHASE
+- [ ] intent-capture — SKIP
+- [ ] market-research — SKIP
+- [ ] feasibility — SKIP
+- [ ] scope-definition — SKIP
+- [ ] team-formation — SKIP
+- [ ] rough-mockups — SKIP
+- [ ] approval-handoff — SKIP
+
+### INCEPTION PHASE
+- [ ] reverse-engineering — SKIP
+- [ ] practices-discovery — SKIP
+- [x] requirements-analysis — EXECUTE
+- [ ] user-stories — SKIP
+- [ ] refined-mockups — SKIP
+- [ ] domain-design — SKIP
+- [ ] units-generation — SKIP
+- [ ] contract-design — SKIP
+- [ ] delivery-planning — SKIP
+
+### CONSTRUCTION PHASE
+- [ ] functional-design — SKIP
+- [ ] nfr-requirements — SKIP
+- [ ] nfr-design — SKIP
+- [ ] infrastructure-design — SKIP
+- [?] code-generation — EXECUTE
+- [ ] build-and-test — EXECUTE
+- [ ] ci-pipeline — SKIP
+
+### OPERATION PHASE
+- [ ] deployment-pipeline — EXECUTE
+- [ ] environment-provisioning — SKIP
+- [ ] deployment-execution — EXECUTE
+- [ ] observability-setup — EXECUTE
+- [ ] incident-response — SKIP
+- [ ] performance-validation — SKIP
+- [ ] feedback-optimization — SKIP
+
+## Current Status
+- **Lifecycle Phase**: CONSTRUCTION
+- **Current Stage**: code-generation
+- **Next Stage**: build-and-test
+- **Status**: Running
+- **Last Updated**: 2026-12-25T14:10:07Z
+
+## Session Resume Point
+- **Last Completed Stage**: requirements-analysis
+- **Next Action**: Execute Code Generation
+- **Pending Artifacts**: none
+::file 5949 aidlc/spaces/default/intents/261225-python-todo-cli/construction/code-generation/code-generation-plan.md
+# Code Generation Plan: Command-Line To-Do List
+
+## Summary
+
+- Builds: a one-file Python to-do list with `add`, `list`, `done` and `delete`
+- Touches: `todo.py` and `test_todo.py` in the project root; `.gitignore` is left as it is
+- Tests: about 13 unit tests with the standard library's `unittest`
+- Adds: 1 stored field no requirement asks for, `next_id`; see Assumptions
+
+## Assumptions
+
+- `next_id` (Step 3): the saved file keeps the next free ID, so the ID of a deleted task is never given to a new one.
+
+## Design
+
+- One module, `todo.py`, with a shebang line so it can be run directly. No packages to install.
+- Saved file: `~/.todo.json`, shaped as `{"next_id": 3, "tasks": [{"id": 1, "text": "Buy milk", "done": false}]}`.
+  `tasks`, `id`, `text` and `done` come from FR1 to FR3 and FR6.
+- Saving writes a temporary file beside the target and renames it over the old one (NFR3).
+- Line breaks in a task's text become spaces, so each task lists on one line (FR2.1).
+
+## Steps
+
+There are no user stories, so each step names its requirements.
+
+- [x] Step 1: Create `todo.py` with its shebang, docstring and data file location (FR6.1, NFR1).
+- [x] Step 2: Create `test_todo.py` using `unittest` with a temporary data file, and confirm the test command runs (NFR4).
+- [x] Step 3: Implement loading and saving: missing file, invalid file, safe replace (FR6.1, FR6.2, NFR2, NFR3).
+- [x] Step 4: Write and run the storage tests.
+- [x] Step 5: Implement the add, list, done and delete actions (FR1 to FR4).
+- [x] Step 6: Write and run the action tests.
+- [x] Step 7: Implement the command line: argument parsing, messages, exit codes (FR2.2, FR5.1, FR5.2).
+- [x] Step 8: Write and run the command line tests, including one run of the script with a temporary home folder.
+- [x] Step 9: Add docstrings and usage help text.
+
+No API, database, frontend, configuration or deployment steps apply.
+
+## Testing Contract
+
+```json
+{
+  "version": 1,
+  "methodology": "test-after",
+  "source": "org",
+  "ordering": "implement each applicable testable layer, then write and run that layer's tests.",
+  "scope": "express",
+  "test_strategy": "minimal",
+  "project_type": "greenfield",
+  "applicable_notes": [
+    {
+      "layer": "org",
+      "text": "We treat tests as a first-class deliverable in every Bolt. The specific\nmethodology (TDD, BDD, ATDD, or classic test-after) is affirmed at\npractices-discovery and recorded in `team.md` under this heading with explicit\n`Methodology` and `Ordering` fields; Code Generation resolves those fields\nindependently from coverage, tooling, and scope notes.\n\nWhen no posture has been affirmed, our default per scope is:\n- **Methodology**: test-after\n- **Ordering**: implement each applicable testable layer, then write and run\n  that layer's tests.\n- `mvp`, `enterprise`, `feature`, `infra` add an 80% line-coverage\n  floor and CI execution before merge.\n- `bugfix`, `security-patch` add a targeted regression for the specific\n  bug/vulnerability and require the existing suite to remain green.\n- `express` uses the Minimal strategy: requirement-driven unit tests (one per\n  requirement, with a happy-path floor per component); existing tests remain\n  green.\n- `poc`, `refactor`, `workshop`, `classic` add no extra new-test floor and require the\n  existing suite to remain green.\n\nThe active `Test Strategy` still applies in every scope and determines test\nvolume/types. Scope floors are additive; they never reduce or replace the\nselected strategy.\n\nBuild and Test verifies defined coverage floors and affirmed quality targets;\nthey may not be weakened to make a step pass.\n\nAffirm a stricter posture in `team.md` if the team commits to one."
+    }
+  ],
+  "obligations": {
+    "strategy": "minimal",
+    "strategy_volume": [
+      "One verifiable test per requirement at the narrowest effective level.",
+      "At least one happy-path unit test per component.",
+      "Unit tests are the default; a bugfix/security scope floor may require an integration or E2E regression when that is the narrowest level that reproduces the defect."
+    ],
+    "scope_floor": [
+      "Keep the existing test suite green.",
+      "This scope adds no extra new-test floor beyond the selected test strategy."
+    ],
+    "combination_rule": "Apply every selected-strategy obligation and every scope-floor obligation; neither replaces the other, and a targeted scope regression may add the narrowest necessary test type beyond the strategy default."
+  },
+  "plan_profile": {
+    "methodology": "test-after",
+    "runner_step": "Bootstrap the minimal test runner/configuration and record the exact unit-scoped command.",
+    "runner_ready_before_first_test": true,
+    "testable_layers": [
+      "Data model / database behavior",
+      "Repository / data access",
+      "Business logic",
+      "API / endpoint",
+      "Frontend behavior"
+    ],
+    "steps": [
+      "Project structure and production configuration skeleton.",
+      "Bootstrap the minimal test runner/configuration and record the exact unit-scoped command.",
+      "Data model / database behavior - implement.",
+      "Data model / database behavior - write and run its tests after implementation.",
+      "Repository / data access - implement.",
+      "Repository / data access - write and run its tests after implementation.",
+      "Business logic - implement.",
+      "Business logic - write and run its tests after implementation.",
+      "API / endpoint - implement.",
+      "API / endpoint - write and run its tests after implementation.",
+      "Frontend behavior - implement.",
+      "Frontend behavior - write and run its tests after implementation.",
+      "Environment/build configuration.",
+      "Documentation and traceability."
+    ]
+  },
+  "input_sha256": "sha256:ce2f02ea46044b6608f869d46a335f95f0cb02f9f57ff69f9bb9eec3eaffe578",
+  "contract_sha256": "sha256:84a5a3e61887c7d1c1b47e52b3e4f07013bf47372f8d52d0a6cb13a845efc046"
+}
+```
+::file 1094 aidlc/spaces/default/intents/261225-python-todo-cli/construction/code-generation/code-generation-questions.md
+# Code Generation Plan Approval
+
+AI-DLC built this plan without asking because plan approval is off for this
+piece of work. This file is the record and asks nothing; to look at a plan
+before it is built, ask in chat.
+
+## Plan Approval
+
+Built without asking: plan approval is off for this piece of work (from scope express).
+
+- Builds: a one-file Python to-do list with `add`, `list`, `done` and `delete`
+- Touches: `todo.py` and `test_todo.py` in the project root; `.gitignore` is left as it is
+- Tests: about 13 unit tests with the standard library's `unittest`
+- Adds: 1 stored field no requirement asks for, `next_id`; see Assumptions
+
+Full plan: aidlc/spaces/default/intents/261225-python-todo-cli/construction/code-generation/code-generation-plan.md
+Test instructions: aidlc/spaces/default/intents/261225-python-todo-cli/construction/code-generation/unit-test-instructions.md
+
+[Approval Fingerprint]: sha256:v3:2b56f95fae3501fc6af9129b415fa4e7d68d39083deab5d8e5b2b1ad80b627f4
+[Planned Source]: c3986bbd20df6537047ff4702ce8a2000f4cb6526edb579735e212109453db36
+
+
+[Answer]: Plan approval off
+::file 1358 aidlc/spaces/default/intents/261225-python-todo-cli/construction/code-generation/code-summary.md
+# Code Summary: Command-Line To-Do List
+
+## Files created
+
+- `todo.py`: the program, one file, standard library only. It is marked executable.
+- `test_todo.py`: 14 unit tests.
+
+No existing files were changed.
+
+## How to run
+
+```bash
+python3 todo.py add "Buy milk"
+python3 todo.py list
+python3 todo.py done 1
+python3 todo.py delete 1
+```
+
+Nothing is installed. To type `todo` instead, add a shell alias or a link on your `PATH` that points to `todo.py`.
+
+## Key decisions
+
+- Tasks are saved in `~/.todo.json`. `next_id` is stored so a deleted task's ID is never reused.
+- A save writes a temporary file and renames it over the old one. A linked data file stays a link.
+- A damaged file, including one with repeated IDs, is reported and left unchanged.
+- `todo add "-5 degrees"` saves the text; `-h` and `--help` still show help.
+- Text that is not valid UTF-8 is rejected. IDs must be plain digits.
+- Exit code 1 means a bad ID, empty text or bad file; 2 means a usage mistake, with help printed.
+
+## Test results
+
+`python3 -m unittest -v test_todo`: 14 tests, all passed, on Python 3.11.2.
+
+## Tests not executed
+
+None of the written tests were skipped. Python 3.9, the stated minimum, was not available, so nothing was run on it.
+
+## Deviations from the plan
+
+- 14 tests rather than about 13.
+- `todo.py` was made executable, which no plan step spells out.
+::file 635 aidlc/spaces/default/intents/261225-python-todo-cli/construction/code-generation/unit-test-instructions.md
+# Unit Test Instructions
+
+## Setup
+
+Python 3.9 or later. `unittest` is part of Python, so nothing is installed or configured.
+
+## Run
+
+From the project root:
+
+```bash
+python3 -m unittest -v test_todo
+```
+
+## Coverage
+
+At least one test for each requirement (FR1 to FR6, NFR1 to NFR3), about 13 tests in all. There is no line coverage floor.
+
+## Stubbing
+
+Only the failed-save test patches `os.replace`, to imitate an interrupted save.
+
+## Test data
+
+Each test uses its own temporary folder for the data file. The one test that runs the script sets `HOME` to a temporary folder. The real `~/.todo.json` is never read or written (NFR4).

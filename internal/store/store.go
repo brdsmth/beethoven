@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/brdsmth/beethoven/internal/aidlc"
 	"io/fs"
 	"sort"
 	"strings"
@@ -235,31 +236,32 @@ func decodeRepos(s string) []RepoRef {
 // ---------------------------------------------------------------- sessions
 
 type Session struct {
-	ID            string    `json:"id"`
-	Title         string    `json:"title"`
-	Repos         []RepoRef `json:"repos"`
-	EnvironmentID string    `json:"environment_id,omitempty"` // provenance; the environment may since have changed or gone
-	Branch        string    `json:"branch"`
-	Model         string    `json:"model"`
-	Effort        string    `json:"effort"`
-	ParentID      string    `json:"parent_id,omitempty"`
-	Depth         int       `json:"depth"`
-	Source        string    `json:"source"`
-	Key           string    `json:"key,omitempty"`
-	AutomationID  string    `json:"automation_id,omitempty"`
-	Author        Author    `json:"author"`
-	AccountID     string    `json:"account_id,omitempty"` // the person it acts for; their GitHub opens its pull requests
-	TeamID        string    `json:"team_id,omitempty"`    // the owning team; "" = the workspace
-	Visibility    string    `json:"visibility"`           // workspace, team or private
-	SharedWith    []string  `json:"shared_with"`          // accounts it is shared with, who may read it too
-	Status        string    `json:"status"`
-	Sandbox       string    `json:"sandbox"`
-	SandboxID     string    `json:"-"`
-	AgentSession  string    `json:"-"`
-	CostUSD       float64   `json:"cost_usd"`
-	Archived      bool      `json:"archived"`
-	CreatedAt     time.Time `json:"created_at"`
-	UpdatedAt     time.Time `json:"updated_at"`
+	ID            string      `json:"id"`
+	Title         string      `json:"title"`
+	Repos         []RepoRef   `json:"repos"`
+	EnvironmentID string      `json:"environment_id,omitempty"` // provenance; the environment may since have changed or gone
+	Branch        string      `json:"branch"`
+	Model         string      `json:"model"`
+	Effort        string      `json:"effort"`
+	ParentID      string      `json:"parent_id,omitempty"`
+	Depth         int         `json:"depth"`
+	Source        string      `json:"source"`
+	Key           string      `json:"key,omitempty"`
+	AutomationID  string      `json:"automation_id,omitempty"`
+	Author        Author      `json:"author"`
+	AccountID     string      `json:"account_id,omitempty"` // the person it acts for; their GitHub opens its pull requests
+	TeamID        string      `json:"team_id,omitempty"`    // the owning team; "" = the workspace
+	Visibility    string      `json:"visibility"`           // workspace, team or private
+	SharedWith    []string    `json:"shared_with"`          // accounts it is shared with, who may read it too
+	Status        string      `json:"status"`
+	Sandbox       string      `json:"sandbox"`
+	SandboxID     string      `json:"-"`
+	AgentSession  string      `json:"-"`
+	CostUSD       float64     `json:"cost_usd"`
+	Work          *aidlc.Work `json:"work,omitempty"` // the AI-DLC work it is doing, as of its last turn
+	Archived      bool        `json:"archived"`
+	CreatedAt     time.Time   `json:"created_at"`
+	UpdatedAt     time.Time   `json:"updated_at"`
 }
 
 // Primary is the session's first repository, if any.
@@ -272,20 +274,25 @@ func (x Session) Primary() (RepoRef, bool) {
 
 const sessionCols = `id, title, repos, environment_id, branch, model, effort, COALESCE(parent_id,''), depth,
 	source, COALESCE(key,''), COALESCE(automation_id,''), author_name, author_email, account_id, owner_team_id,
-	visibility, status, sandbox, sandbox_id, agent_session, cost_usd, archived, created_at, updated_at, ` + sharedWithCol
+	visibility, status, sandbox, sandbox_id, agent_session, cost_usd, archived, created_at, updated_at, work, ` + sharedWithCol
 
 func scanSession(row scanner) (Session, error) {
 	var x Session
-	var repos, shared string
+	var repos, shared, work string
 	var created, updated int64
 	err := row.Scan(&x.ID, &x.Title, &repos, &x.EnvironmentID, &x.Branch, &x.Model, &x.Effort, &x.ParentID,
 		&x.Depth, &x.Source, &x.Key, &x.AutomationID, &x.Author.Name, &x.Author.Email, &x.AccountID, &x.TeamID,
 		&x.Visibility, &x.Status, &x.Sandbox,
-		&x.SandboxID, &x.AgentSession, &x.CostUSD, &x.Archived, &created, &updated, &shared)
+		&x.SandboxID, &x.AgentSession, &x.CostUSD, &x.Archived, &created, &updated, &work, &shared)
 	if errors.Is(err, sql.ErrNoRows) {
 		return x, ErrNotFound
 	}
 	x.Repos, x.SharedWith = decodeRepos(repos), splitShares(shared)
+	if work != "" {
+		if err := json.Unmarshal([]byte(work), &x.Work); err != nil {
+			return x, fmt.Errorf("session %s: work: %w", x.ID, err)
+		}
+	}
 	x.CreatedAt, x.UpdatedAt = fromMS(created), fromMS(updated)
 	return x, err
 }
@@ -315,10 +322,18 @@ func (s *Store) CreateSession(ctx context.Context, x *Session) error {
 // SaveSession writes the mutable columns of x.
 func (s *Store) SaveSession(ctx context.Context, x *Session) error {
 	x.UpdatedAt = time.Now()
+	var work string
+	if x.Work != nil {
+		b, err := json.Marshal(x.Work)
+		if err != nil {
+			return err
+		}
+		work = string(b)
+	}
 	_, err := s.w.ExecContext(ctx, `UPDATE sessions SET title=?, repos=?, branch=?, model=?, effort=?, visibility=?,
-		status=?, sandbox=?, sandbox_id=?, agent_session=?, cost_usd=?, archived=?, updated_at=? WHERE id=?`,
+		status=?, sandbox=?, sandbox_id=?, agent_session=?, cost_usd=?, archived=?, updated_at=?, work=? WHERE id=?`,
 		x.Title, encodeRepos(x.Repos), x.Branch, x.Model, x.Effort, x.Visibility, x.Status, x.Sandbox, x.SandboxID,
-		x.AgentSession, x.CostUSD, x.Archived, ms(x.UpdatedAt), x.ID)
+		x.AgentSession, x.CostUSD, x.Archived, ms(x.UpdatedAt), work, x.ID)
 	return err
 }
 
