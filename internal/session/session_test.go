@@ -106,6 +106,12 @@ func TestQueueIsFIFOAndResumesConversation(t *testing.T) {
 		if want := []string{"finished turn 1", "finished turn 2", "finished turn 3"}[i]; p.Result != want {
 			t.Errorf("prompt %d result = %q, want %q", i+1, p.Result, want)
 		}
+		if p.CostUSD != 0.25 { // the agent reports the conversation's total, 0.75 by the end
+			t.Errorf("prompt %d cost %v, want what it added, 0.25", i+1, p.CostUSD)
+		}
+	}
+	if got, _ := env.DB.Session(ctx, s.ID); got.CostUSD != 0.75 {
+		t.Errorf("session cost %v, want 0.75", got.CostUSD)
 	}
 	if got := env.Box.Turns[1].Args; !slices.Contains(got, "convo-1") {
 		t.Errorf("second turn did not resume the conversation: %v", got)

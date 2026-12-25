@@ -68,6 +68,7 @@ type line struct {
 	Type      string  `json:"type"`
 	Subtype   string  `json:"subtype"`
 	SessionID string  `json:"session_id"`
+	Version   string  `json:"claude_code_version"` // in the first message
 	Parent    *string `json:"parent_tool_use_id"`
 	Message   struct {
 		Content json.RawMessage `json:"content"`
@@ -111,7 +112,7 @@ type block struct {
 const maxToolOutput = 16 << 10
 
 func (Claude) Decode(r io.Reader, emit func(Event)) Result {
-	var res Result
+	res := Result{Carries: true}
 	sawResult := false
 	sc := bufio.NewScanner(r)
 	sc.Buffer(make([]byte, 0, 1<<20), 64<<20)
@@ -126,6 +127,9 @@ func (Claude) Decode(r io.Reader, emit func(Event)) Result {
 		}
 		if l.SessionID != "" {
 			res.Session = l.SessionID
+		}
+		if l.Version != "" {
+			res.Carries = carriesSpend(l.Version)
 		}
 		switch l.Type {
 		case "stream_event":
@@ -158,13 +162,11 @@ func (Claude) Decode(r io.Reader, emit func(Event)) Result {
 		case "result":
 			sawResult = true
 			res.OK = !l.IsError && l.Subtype == "success"
-			res.Text, res.CostUSD, res.Turns = l.Result, l.Cost, l.Turns
+			res.Text, res.Turns = l.Result, l.Turns
 			res.Usage = Usage(l.Usage)
-			best := -1.0
+			res.Spend = Spend{Total: l.Cost, Models: map[string]float64{}}
 			for model, u := range l.ModelUsage {
-				if u.Cost > best || u.Cost == best && model < res.Model {
-					res.Model, best = model, u.Cost
-				}
+				res.Spend.Models[model] = u.Cost
 			}
 			if !res.OK {
 				res.Error = l.Result

@@ -19,11 +19,12 @@ func TestDecodeRealTranscript(t *testing.T) {
 	var events []Event
 	res := Claude{}.Decode(f, func(e Event) { events = append(events, e) })
 
-	if !res.OK || res.Text != "done" || res.Session != "00000000-0000-4000-8000-000000000001" || res.Turns != 2 || res.CostUSD <= 0 {
+	if !res.OK || res.Text != "done" || res.Session != "00000000-0000-4000-8000-000000000001" || res.Turns != 2 || res.Spend.Total <= 0 {
 		t.Errorf("result = %+v", res)
 	}
-	if want := (Usage{Input: 4, Output: 90, CacheRead: 40591, CacheWrite: 18532}); res.Usage != want || res.Model != "claude-haiku-5-5" {
-		t.Errorf("usage = %+v, model %q; want %+v, claude-haiku-5-5", res.Usage, res.Model, want)
+	_, model := res.Spend.Since(Spend{})
+	if want := (Usage{Input: 4, Output: 90, CacheRead: 40591, CacheWrite: 18532}); res.Usage != want || model != "claude-haiku-5-5" {
+		t.Errorf("usage = %+v, model %q; want %+v, claude-haiku-5-5", res.Usage, model, want)
 	}
 	var types []string
 	for _, e := range events {

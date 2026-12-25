@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/brdsmth/beethoven/internal/agent"
 	"github.com/brdsmth/beethoven/internal/aidlc"
 	"io/fs"
 	"sort"
@@ -257,6 +258,7 @@ type Session struct {
 	Sandbox       string      `json:"sandbox"`
 	SandboxID     string      `json:"-"`
 	AgentSession  string      `json:"-"`
+	AgentSpend    agent.Spend `json:"-"` // what its conversation has spent, as the agent last reported
 	CostUSD       float64     `json:"cost_usd"`
 	Work          *aidlc.Work `json:"work,omitempty"` // the AI-DLC work it is doing, as of its last turn
 	Archived      bool        `json:"archived"`
@@ -274,16 +276,16 @@ func (x Session) Primary() (RepoRef, bool) {
 
 const sessionCols = `id, title, repos, environment_id, branch, model, effort, COALESCE(parent_id,''), depth,
 	source, COALESCE(key,''), COALESCE(automation_id,''), author_name, author_email, account_id, owner_team_id,
-	visibility, status, sandbox, sandbox_id, agent_session, cost_usd, archived, created_at, updated_at, work, ` + sharedWithCol
+	visibility, status, sandbox, sandbox_id, agent_session, cost_usd, archived, created_at, updated_at, work, agent_spend, ` + sharedWithCol
 
 func scanSession(row scanner) (Session, error) {
 	var x Session
-	var repos, shared, work string
+	var repos, shared, work, spend string
 	var created, updated int64
 	err := row.Scan(&x.ID, &x.Title, &repos, &x.EnvironmentID, &x.Branch, &x.Model, &x.Effort, &x.ParentID,
 		&x.Depth, &x.Source, &x.Key, &x.AutomationID, &x.Author.Name, &x.Author.Email, &x.AccountID, &x.TeamID,
 		&x.Visibility, &x.Status, &x.Sandbox,
-		&x.SandboxID, &x.AgentSession, &x.CostUSD, &x.Archived, &created, &updated, &work, &shared)
+		&x.SandboxID, &x.AgentSession, &x.CostUSD, &x.Archived, &created, &updated, &work, &spend, &shared)
 	if errors.Is(err, sql.ErrNoRows) {
 		return x, ErrNotFound
 	}
@@ -291,6 +293,11 @@ func scanSession(row scanner) (Session, error) {
 	if work != "" {
 		if err := json.Unmarshal([]byte(work), &x.Work); err != nil {
 			return x, fmt.Errorf("session %s: work: %w", x.ID, err)
+		}
+	}
+	if spend != "" {
+		if err := json.Unmarshal([]byte(spend), &x.AgentSpend); err != nil {
+			return x, fmt.Errorf("session %s: agent spend: %w", x.ID, err)
 		}
 	}
 	x.CreatedAt, x.UpdatedAt = fromMS(created), fromMS(updated)
@@ -330,10 +337,14 @@ func (s *Store) SaveSession(ctx context.Context, x *Session) error {
 		}
 		work = string(b)
 	}
-	_, err := s.w.ExecContext(ctx, `UPDATE sessions SET title=?, repos=?, branch=?, model=?, effort=?, visibility=?,
-		status=?, sandbox=?, sandbox_id=?, agent_session=?, cost_usd=?, archived=?, updated_at=?, work=? WHERE id=?`,
+	spend, err := json.Marshal(x.AgentSpend)
+	if err != nil {
+		return err
+	}
+	_, err = s.w.ExecContext(ctx, `UPDATE sessions SET title=?, repos=?, branch=?, model=?, effort=?, visibility=?,
+		status=?, sandbox=?, sandbox_id=?, agent_session=?, cost_usd=?, archived=?, updated_at=?, work=?, agent_spend=? WHERE id=?`,
 		x.Title, encodeRepos(x.Repos), x.Branch, x.Model, x.Effort, x.Visibility, x.Status, x.Sandbox, x.SandboxID,
-		x.AgentSession, x.CostUSD, x.Archived, ms(x.UpdatedAt), work, x.ID)
+		x.AgentSession, x.CostUSD, x.Archived, ms(x.UpdatedAt), work, string(spend), x.ID)
 	return err
 }
 

@@ -60,9 +60,10 @@ type outcome struct {
 	model               string
 }
 
-// used is what a finished turn reports it used.
-func used(o outcome, res agent.Result) outcome {
-	o.cost, o.usage, o.turns, o.model = res.CostUSD, res.Usage, res.Turns, res.Model
+// used is what a finished turn used, given what its conversation had already spent.
+func used(o outcome, res agent.Result, before agent.Spend) outcome {
+	o.cost, o.model = res.Spend.Since(before)
+	o.usage, o.turns = res.Usage, res.Turns
 	return o
 }
 
@@ -226,7 +227,7 @@ func (r *runner) execute(ctx context.Context, p store.Prompt) outcome {
 		}
 		prompt = withAttachments(prompt, dir, files)
 	}
-	resume := s.AgentSession
+	resume, before := s.AgentSession, s.AgentSpend
 	for attempt := 0; ; attempt++ {
 		t := agent.Turn{
 			Prompt: prompt,
@@ -238,12 +239,20 @@ func (r *runner) execute(ctx context.Context, p store.Prompt) outcome {
 			MCP:    servers,
 		}
 		res, stderr, code, err := r.runAgent(ctx, id, p, t, eff, maps.Clone(env))
+		if resume == "" || !res.Carries {
+			before = agent.Spend{}
+		}
 		if res.Session != "" {
-			r.update(func(s *store.Session) { s.AgentSession = res.Session })
+			r.update(func(s *store.Session) {
+				s.AgentSession = res.Session
+				if resume == "" || res.Spend.Total > 0 { // a turn that crashed may report nothing
+					s.AgentSpend = res.Spend
+				}
+			})
 		}
 		switch {
 		case ctx.Err() != nil:
-			return used(outcome{status: store.Failed, err: ctx.Err().Error()}, res)
+			return used(outcome{status: store.Failed, err: ctx.Err().Error()}, res, before)
 		case err != nil:
 			return outcome{status: store.Failed, err: "exec: " + err.Error()}
 		case !res.OK && resume != "" && attempt == 0 && r.m.agent.ResumeFailed(res, stderr):
@@ -251,13 +260,13 @@ func (r *runner) execute(ctx context.Context, p store.Prompt) outcome {
 			resume = ""
 			continue
 		case res.OK:
-			return used(outcome{status: store.Done, result: res.Text}, res)
+			return used(outcome{status: store.Done, result: res.Text}, res, before)
 		}
 		msg := res.Error
 		if tail := strings.TrimSpace(stderr); tail != "" {
 			msg += fmt.Sprintf(" (exit %d): %s", code, clip(tail, 2000))
 		}
-		return used(outcome{status: store.Failed, err: msg, result: res.Text}, res)
+		return used(outcome{status: store.Failed, err: msg, result: res.Text}, res, before)
 	}
 }
 
