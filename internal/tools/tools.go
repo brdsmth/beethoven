@@ -18,6 +18,7 @@ import (
 	"github.com/brdsmth/beethoven/internal/capability"
 	"github.com/brdsmth/beethoven/internal/session"
 	"github.com/brdsmth/beethoven/internal/store"
+	"github.com/brdsmth/beethoven/internal/terminal"
 )
 
 func Handler(m *session.Manager) http.Handler {
@@ -41,6 +42,15 @@ func Handler(m *session.Manager) http.Handler {
 		"images, HTML mockups, Markdown, PDFs, code, CSV and more. Call it when the person asks to see a file, and after you make " +
 		"something visual (a mockup, a screenshot, a chart, a generated image). Showing the same file again after changing it " +
 		"adds a new version. HTML is shown on its own, so inline its CSS, scripts and images. Up to 25 MB."}, t.showFile)
+	mcp.AddTool(srv, &mcp.Tool{Name: "run_in_terminal", Description: "Run a command in a terminal the person sees live beside the conversation, " +
+		"in the same sandbox and environment as your own shell. Use it for what they'd want to watch or use: dev servers, test suites, long builds, " +
+		"interactive programs. Returns the output and exit code, or, if the command is still running when the wait ends, the output so far; it keeps running, " +
+		"also after your turn, until the sandbox stops for idleness. The shell keeps its directory and variables between commands. " +
+		"One terminal runs one command at a time: name another for something alongside a server."}, t.runInTerminal)
+	mcp.AddTool(srv, &mcp.Tool{Name: "read_terminal", Description: "Read the end of what a terminal shows, including what the person ran there, " +
+		"optionally waiting for its running command to finish."}, t.readTerminal)
+	mcp.AddTool(srv, &mcp.Tool{Name: "type_in_terminal", Description: "Type into the program running in a terminal: answer its questions, " +
+		"or press a key such as ctrl-c to stop it. Returns what the terminal shows a moment later."}, t.typeInTerminal)
 	mcp.AddTool(srv, &mcp.Tool{Name: "spawn_session", Description: "Start a child session: another agent in its own sandbox, on its own branch, " +
 		"working in parallel. Returns the child's id immediately. The child cannot see your uncommitted work, so give it self-contained instructions."}, t.spawn)
 	mcp.AddTool(srv, &mcp.Tool{Name: "send_prompt", Description: "Queue a follow-up prompt on one of your child sessions."}, t.send)
@@ -211,6 +221,100 @@ func (t *tools) showFile(ctx context.Context, req *mcp.CallToolRequest, in showF
 		return nil, nil, err
 	}
 	return text("Showing %s (%s, %d bytes) in the viewer.", a.Path, a.ContentType, a.Size), nil, nil
+}
+
+type runIn struct {
+	Command     string `json:"command" jsonschema:"the shell command (bash)"`
+	Terminal    string `json:"terminal,omitempty" jsonschema:"a short name for the terminal, e.g. 'server'; opened if it isn't yet. Defaults to 'main'"`
+	WaitSeconds *int   `json:"wait_seconds,omitempty" jsonschema:"wait up to this long for the command to finish (default 30, max 600); use a few seconds for a server"`
+}
+
+func (t *tools) runInTerminal(ctx context.Context, req *mcp.CallToolRequest, in runIn) (*mcp.CallToolResult, any, error) {
+	me, err := t.caller(ctx, req)
+	if err != nil {
+		return nil, nil, err
+	}
+	wait := 30
+	if in.WaitSeconds != nil {
+		wait = min(max(*in.WaitSeconds, 0), 600)
+	}
+	res, err := t.m.RunInTerminal(ctx, me.ID, in.Terminal, in.Command, time.Duration(wait)*time.Second)
+	if errors.Is(err, terminal.ErrBusy) {
+		return nil, nil, fmt.Errorf("%w; name another terminal, or stop it with type_in_terminal and key ctrl-c", err)
+	}
+	if err != nil {
+		return nil, nil, err
+	}
+	out := clipStart(strings.TrimSpace(res.Output), maxTerminalText)
+	if res.Running {
+		return text("%s\n\n[still running after %ds; follow it with read_terminal]", out, wait), nil, nil
+	}
+	return text("%s\n\n[exit code %d]", out, res.Exit), nil, nil
+}
+
+type readTerminalIn struct {
+	Terminal    string `json:"terminal,omitempty" jsonschema:"the terminal's name; defaults to 'main'"`
+	WaitSeconds int    `json:"wait_seconds,omitempty" jsonschema:"wait up to this long (max 600) for the running command to finish"`
+}
+
+func (t *tools) readTerminal(ctx context.Context, req *mcp.CallToolRequest, in readTerminalIn) (*mcp.CallToolResult, any, error) {
+	me, err := t.caller(ctx, req)
+	if err != nil {
+		return nil, nil, err
+	}
+	x, err := t.m.TerminalNamed(ctx, me.ID, in.Terminal)
+	if err != nil {
+		return nil, nil, err
+	}
+	return terminalText(ctx, x, time.Duration(min(max(in.WaitSeconds, 0), 600))*time.Second), nil, nil
+}
+
+type typeIn struct {
+	Terminal string `json:"terminal,omitempty" jsonschema:"the terminal's name; defaults to 'main'"`
+	Text     string `json:"text,omitempty" jsonschema:"text to type; it isn't submitted unless key is enter"`
+	Key      string `json:"key,omitempty" jsonschema:"a key to press after the text: enter, tab, escape, space, backspace, up, down, left, right, ctrl-c, ctrl-d or ctrl-z"`
+}
+
+var keys = map[string]string{"": "", "enter": "\r", "tab": "\t", "escape": "\x1b", "space": " ", "backspace": "\x7f",
+	"up": "\x1b[A", "down": "\x1b[B", "right": "\x1b[C", "left": "\x1b[D", "ctrl-c": "\x03", "ctrl-d": "\x04", "ctrl-z": "\x1a"}
+
+func (t *tools) typeInTerminal(ctx context.Context, req *mcp.CallToolRequest, in typeIn) (*mcp.CallToolResult, any, error) {
+	me, err := t.caller(ctx, req)
+	if err != nil {
+		return nil, nil, err
+	}
+	key, ok := keys[strings.ToLower(in.Key)]
+	if !ok {
+		return nil, nil, fmt.Errorf("unknown key %q", in.Key)
+	}
+	if in.Text+key == "" {
+		return nil, nil, errors.New("say what to type: text, a key or both")
+	}
+	x, err := t.m.TerminalNamed(ctx, me.ID, in.Terminal)
+	if err != nil {
+		return nil, nil, err
+	}
+	if err := x.Input(in.Text + key); err != nil {
+		return nil, nil, err
+	}
+	select { // let the program answer
+	case <-time.After(time.Second):
+	case <-ctx.Done():
+	}
+	return terminalText(ctx, x, 0), nil, nil
+}
+
+// maxTerminalText bounds what a terminal tool returns, keeping the end.
+const maxTerminalText = 20000
+
+func terminalText(ctx context.Context, x *terminal.Terminal, wait time.Duration) *mcp.CallToolResult {
+	out, st := x.Read(ctx, wait)
+	status := map[string]string{terminal.Idle: "at the shell's prompt", terminal.Busy: "a command is running",
+		terminal.Closed: "the terminal is closed", terminal.Starting: "the shell is starting"}[st.Status]
+	if st.Status == terminal.Idle && st.Exit != nil {
+		status += fmt.Sprintf("; the last command's exit code was %d", *st.Exit)
+	}
+	return text("%s\n\n[%s]", clipStart(strings.TrimSpace(out), 8000), status)
 }
 
 type spawnIn struct {
@@ -434,6 +538,14 @@ func jsonText(v any) *mcp.CallToolResult {
 		return text("error: %v", err)
 	}
 	return text("%s", b)
+}
+
+// clipStart keeps the last n bytes of s.
+func clipStart(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	return "[earlier output left out]\n" + strings.ToValidUTF8(s[len(s)-n:], "")
 }
 
 func clip(s string, n int) string {

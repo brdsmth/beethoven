@@ -22,6 +22,10 @@ const (
 	EvCapabilities = "capabilities"
 	// A capability added during the session: {id, name, by, kept, where, env}.
 	EvCapability = "capability"
+	// Terminals, both ephemeral: all the session's (a list of
+	// terminal.State), and what one printed (TerminalOutput).
+	EvTerminals      = "terminals"
+	EvTerminalOutput = "terminal.output"
 	// Something happened on a thread the session follows that it wasn't
 	// handed as a prompt: {subject, kind, actor, url, note}.
 	EvThread = "thread"

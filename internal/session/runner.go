@@ -38,6 +38,11 @@ type runner struct {
 	idleGen int        // invalidates pending idle stops
 
 	emitMu sync.Mutex // keeps sequence order equal to publish order
+
+	termMu   sync.Mutex // guards terms, touched; may be held taking a terminal's own lock
+	terms    []*term
+	touched  time.Time  // when typing last put off the idle stop
+	resizeMu sync.Mutex // one resize at a time, so the last one wins
 }
 
 type turn struct {
@@ -742,6 +747,8 @@ func systemPrompt(s store.Session, eff Effective) string {
 			"call follow or unfollow to choose other threads.\n")
 	}
 	b.WriteString("When the person asks to see a file, or you make something visual (a mockup, screenshot, chart or image), call show_file to open it in the viewer beside the conversation.\n")
+	b.WriteString("Run what the person would want to watch or use themselves (a dev server, a test suite, a long build, an interactive program) with run_in_terminal: " +
+		"it runs in a terminal beside the conversation that they see live and can type in, and it keeps running after you finish. Use your own shell for everything else.\n")
 	b.WriteString("For independent pieces of work that can proceed in parallel, you can start child sessions with spawn_session and follow them with get_session.\n")
 	b.WriteString("If the work needs a toolchain the sandbox lacks (a mobile app with Expo, Android builds, Go, Rust, Bun, Python with uv), " +
 		"call list_capabilities and add_capability instead of installing it by hand: a capability comes with instructions, and later sessions get it too.\n")

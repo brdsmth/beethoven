@@ -78,7 +78,7 @@ func TestTools(t *testing.T) {
 	}
 	slices.Sort(names)
 	if want := []string{"add_capability", "add_labels", "comment", "create_pull_request", "follow", "get_session", "list_capabilities", "list_sessions",
-		"pull_request_status", "send_prompt", "show_file", "spawn_session", "stop_session", "unfollow"}; !slices.Equal(names, want) {
+		"pull_request_status", "read_terminal", "run_in_terminal", "send_prompt", "show_file", "spawn_session", "stop_session", "type_in_terminal", "unfollow"}; !slices.Equal(names, want) {
 		t.Errorf("tools = %v", names)
 	}
 
@@ -156,6 +156,40 @@ func TestTools(t *testing.T) {
 	}
 	if out, isErr := call(t, cs, "unfollow", map[string]any{"number": 9}); isErr {
 		t.Errorf("unfollow = %q", out)
+	}
+}
+
+func TestTerminalTools(t *testing.T) {
+	env := fake.NewEnv(t)
+	srv := httptest.NewServer(tools.Handler(env.M))
+	defer srv.Close()
+	s, _, err := env.M.Submit(ctx, session.Request{Prompt: "hello", Source: "test"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cs, err := connect(t, srv.URL, env.M.Token(s.ID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cs.Close()
+	for _, c := range []struct {
+		tool  string
+		args  map[string]any
+		want  string
+		isErr bool
+	}{
+		{"read_terminal", nil, "no terminal is open", true},
+		{"run_in_terminal", map[string]any{"command": "echo hi"}, "hi\n\n[exit code 0]", false},
+		{"run_in_terminal", map[string]any{"command": "false"}, "[exit code 1]", false},
+		{"run_in_terminal", map[string]any{"command": "serve", "wait_seconds": 0, "terminal": "server"}, "[still running after 0s", false},
+		{"run_in_terminal", map[string]any{"command": "echo hi", "terminal": "server"}, "name another terminal", true},
+		{"type_in_terminal", map[string]any{"terminal": "server", "key": "ctrl-c"}, "exit code was 130", false},
+		{"type_in_terminal", map[string]any{"key": "hyper"}, "unknown key", true},
+		{"read_terminal", map[string]any{"terminal": "nope"}, "there is main, server", true},
+	} {
+		if out, isErr := call(t, cs, c.tool, c.args); isErr != c.isErr || !strings.Contains(out, c.want) {
+			t.Errorf("%s %v = %q (error=%v), want %q", c.tool, c.args, out, isErr, c.want)
+		}
 	}
 }
 

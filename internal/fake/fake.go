@@ -140,6 +140,12 @@ func (p *Provider) Exec(ctx context.Context, id string, c sandbox.Cmd) (int, err
 		return -1, fmt.Errorf("sandbox %s is not running", id)
 	}
 	switch {
+	case len(c.Args) > 3 && strings.Contains(c.Args[2], "exec script"):
+		p.record("terminal " + id)
+		return shell(ctx, c)
+	case len(c.Args) > 3 && strings.Contains(c.Args[2], "stty -F"):
+		p.record("resize " + strings.Join(c.Args[4:], "x"))
+		return 0, nil
 	case len(c.Args) == 3 && c.Args[0] == "sh" && (strings.HasSuffix(c.Args[2], "\ncap_add\n") || strings.HasSuffix(c.Args[2], "\ncap_detect\n")):
 		p.record("capabilities " + id)
 		p.mu.Lock()
