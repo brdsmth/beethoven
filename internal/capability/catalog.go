@@ -195,4 +195,36 @@ uv is on the PATH. In a project with a pyproject.toml, add dependencies with ` +
 ` + "`uv run <command>`" + ` (it uses the project's .venv), and keep uv.lock committed. Without one,
 ` + "`python3 -m pip install`" + ` installs into your user site.`,
 	},
+	{
+		// Not "aidlc": a skill of that name in the agent's home would hide
+		// the project's own /aidlc.
+		ID:   "ai-dlc",
+		Name: "AI-DLC (experimental)",
+		Description: "AWS's AI-Driven Development Life Cycle. Staged workflows with questions and approval gates, " +
+			"started with /aidlc",
+		Install: `# AI-DLC, in the agent's home, at a pinned release. Its installer verifies the release's checksums.
+v=2.12.0
+if [ ! -x "$HOME/.local/bin/aidlc" ] || [ ! -d "$HOME/.local/share/aidlc/versions/$v" ]; then
+  tmp=$(mktemp -d)
+  curl -fsSL -o "$tmp/install.sh" "https://github.com/awslabs/aidlc-workflows/releases/download/v$v/install.sh"
+  sh "$tmp/install.sh" --version "$v" --quiet --yes
+  rm -rf "$tmp"
+fi
+"$HOME/.local/bin/aidlc" --version`,
+		Paths: []string{".local/share/aidlc", ".local/bin/aidlc"},
+		Prepare: `# AI-DLC's files, committed on their own so the work that follows stays readable.
+if [ ! -d .claude/skills/aidlc ]; then
+  aidlc config --project-dir "$PWD" --harness claude --mcp none --quiet
+  for f in .claude aidlc .gitattributes .gitignore aidlc.settings.json; do if [ -e "$f" ]; then git add "$f"; fi; done
+  git -c user.name=Beethoven -c user.email=beethoven@localhost commit -q -m "chore: set up AI-DLC"
+fi`,
+		Detect: `[ -d .claude/skills/aidlc ]`,
+		Skill: `# AI-DLC in this sandbox
+
+The aidlc command is installed and the project is set up for it. A person starts or resumes a workflow with
+` + "`/aidlc <what to build>`" + `; ` + "`/aidlc --status`" + ` shows where it stands and ` + "`aidlc doctor`" + ` checks the setup.
+
+There is no question picker here. Put a question or an approval gate in your final message, as a numbered list
+with every choice, and end your turn: the person's answer is the next prompt. Never answer or approve for them.`,
+	},
 }

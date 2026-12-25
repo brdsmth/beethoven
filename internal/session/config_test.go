@@ -231,3 +231,16 @@ func TestCommitAuthorPrecedence(t *testing.T) {
 		t.Errorf("with an author in the settings: %+v, want the settings'", a)
 	}
 }
+
+func TestOnlyPeopleCountAsAttended(t *testing.T) {
+	env := fake.NewEnv(t)
+	for _, c := range []struct {
+		source, automation, want string
+	}{{"web", "", ""}, {"slack", "", ""}, {"agent", "", "1"}, {"relay", "", "1"}, {"schedule", "a1", "1"}} {
+		_, p := submit(t, env, "x", func(r *session.Request) { r.Source, r.AutomationID = c.source, c.automation })
+		waitStatus(t, env, p.ID, store.Done)
+		if got := env.Box.Turns[len(env.Box.Turns)-1].Env["AIDLC_UNATTENDED"]; got != c.want {
+			t.Errorf("%s: AIDLC_UNATTENDED = %q, want %q", c.source, got, c.want)
+		}
+	}
+}

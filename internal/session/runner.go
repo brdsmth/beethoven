@@ -703,10 +703,21 @@ func (m *Manager) turnEnv(ctx context.Context, s store.Session, p store.Prompt, 
 	env["GIT_AUTHOR_NAME"], env["GIT_AUTHOR_EMAIL"] = author.Name, author.Email
 	env["GIT_COMMITTER_NAME"], env["GIT_COMMITTER_EMAIL"] = committer.Name, committer.Email
 	env["BEETHOVEN_SESSION"] = s.ID
+	if !fromPerson(p) {
+		// AI-DLC takes a prompt for a person's word at its approval gates
+		// unless told otherwise.
+		env["AIDLC_UNATTENDED"] = "1"
+	}
 	if err := m.capabilityEnv(ctx, s.ID, env); err != nil {
 		return nil, err
 	}
 	return env, nil
+}
+
+// fromPerson reports whether somebody wrote the prompt themselves, rather
+// than an automation, another agent or a thread the session follows.
+func fromPerson(p store.Prompt) bool {
+	return p.AutomationID == "" && p.Source != "agent" && p.Source != "relay"
 }
 
 // systemPrompt is what every agent is told on top of its own prompt: where
