@@ -413,6 +413,25 @@ each automation shows how its recent runs went. Pull requests are tracked by pol
 ten minutes until they are merged or closed. Sessions are archived, never deleted, so the numbers
 keep their history.
 
+### Desktop app
+
+`desktop/` is a small Electron app that shows a Beethoven server in a window of its own: the one on this
+computer, or any other by its address. The server serves the whole UI, so the app and the browser are always
+the same, and deploying the server updates both. What the app adds is native: signing in through your
+browser, notifications while its window is closed (on a Mac), links that open in your browser, and a **Server**
+menu to move between servers. It doesn't start a server; run `beethoven serve` for one on this computer.
+
+```sh
+cd desktop
+bun install
+bun run start    # from source (the sign-in link needs the packaged app on a Mac)
+bun run pack     # the app, in desktop/dist
+```
+
+Product features go in `web/`, never in `desktop/`. What differs between the two is in `web/src/platform.ts`,
+and what the app offers the UI in `web/src/bridge.ts`. Builds aren't signed or notarized yet, so a copy
+downloaded to another Mac is blocked by Gatekeeper.
+
 ### Repository hooks
 
 - `.beethoven/capabilities` names capabilities to install besides those the repository looks like
@@ -477,6 +496,11 @@ bot downloads shared files with its token from Slack's own hosts only. Attached 
 `nosniff` and a sandboxing CSP, and only images and plain text open in the browser; everything else,
 HTML and SVG included, downloads, so a file can't run script as the person viewing it.
 
+The desktop app treats a server's pages like a website's: sandboxed, kept on their own server, with storage
+separate from other servers', and a bridge of three calls (sign in, open an address in the browser, show the
+window), none of which can touch the computer. It signs in through the browser with a single-use code, valid
+for two minutes, that only works with a secret the app never sent.
+
 ## API
 
 | | |
@@ -511,6 +535,7 @@ HTML and SVG included, downloads, so a file can't run script as the person viewi
 | `GET /api/people` · `PUT /api/people/{id}` | everyone; `{role, disabled}` |
 | `GET/POST /api/invites` · `DELETE /api/invites/{id}` | invitation links |
 | `GET/POST /api/auth/invite` | an invitation's details, or whether it was used or expired; accept it `{token, name, email, password}` |
+| `POST /api/auth/desktop` · `/desktop/finish` | sign the desktop app in: a signed-in browser gets a code for `{challenge}`; the app redeems `{code, verifier}` |
 | `POST /api/auth/invite/join` | use an invitation while signed in: join its team `{token}` |
 | `PUT /api/me` · `GET/POST /api/tokens` · `DELETE /api/tokens/{id}` | `{name, default_team_id}`; personal API tokens |
 | `PUT /api/me/onboarding` | getting started: `{tour_seen, started, done}` |
@@ -540,6 +565,7 @@ HTML and SVG included, downloads, so a file can't run script as the person viewi
 ```sh
 make test-short       # unit tests, no Docker
 make test             # plus the Docker end-to-end test
+make desktop          # type-check, test and package the desktop app
 make fake-image       # a sandbox image whose `claude` is a script: no API calls
 BEETHOVEN_IMAGE=beethoven-fake:latest bin/beethoven serve
 BEETHOVEN_TEST_MODAL=1 go test -run TestModalLive ./internal/sandbox/   # real Modal sandboxes; costs cents
@@ -563,6 +589,7 @@ internal/slack       the Slack app, its installations, and the bot
 internal/insights    cycles, first-try rate, usage, cost, pull requests, people and reliability
 internal/api         HTTP API, event streams, guards
 web                  Preact UI, embedded in the binary
+desktop              Electron app: a window onto a server's UI
 ```
 
 ## License
