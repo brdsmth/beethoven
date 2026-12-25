@@ -1,20 +1,31 @@
 # Beethoven around AI-DLC
 
-Status: in progress, 2026-12-25. Requests, statuses and a first Mastra workflow are built. Built on the `aidlc-playground` branch; `main` is unaffected until we switch.
+Status: in progress, 2026-12-25. Requests, statuses, the agent in Mastra and a first workflow are built. Built on the `aidlc-playground` branch; `main` is unaffected until we switch.
 
 Beethoven organises **work** that moves through stages, instead of chat sessions. AI-DLC decides what
 happens next. Beethoven runs it, shows where it is, collects people's answers and approvals, and ships
 the result. Small jobs skip all that and run as **quick tasks**, which are today's sessions.
 
-## Three layers
+## Layers
 
-| Layer | Decides | Built with |
+| Layer | Does | Where |
 |---|---|---|
-| Orchestration | Which pieces of work happen, in what order | Mastra workflows in `orchestrator/` |
-| Method | How one piece of work gets done | AI-DLC |
-| Host | Where it runs, who is involved, what is kept | Beethoven |
+| Beethoven | Where people work: requests, questions, approvals, documents, pull requests. Owns sandboxes, secrets and history | This server |
+| Mastra | Defines the agent, drives every turn, records traces, and chains work together | `orchestrator/` |
+| AI-DLC | The lifecycle inside one piece of work | The `ai-dlc` capability |
+| Claude Code | The agent itself, unmodified, in the session's sandbox | The sandbox image |
 
-- Mastra talks to Beethoven only through its API, and a workflow step does little more than one call. Beethoven works without it.
+- **The agent is defined in Mastra** (`orchestrator/src/mastra/agents/beethoven.ts`): instructions, model, effort. Beethoven adds
+  only what depends on the session: where it works and the person's own instructions and choices.
+- **How a turn runs**: Beethoven asks Mastra for it with a one-time key. Mastra's agent starts Claude Code with that key, and
+  Beethoven runs it in the sandbox, passing input and output through and reading the output for its own log.
+- **Mastra never gets the sign-in, secrets or tool tokens.** Beethoven adds them to the process. Traces do hold what the agent
+  read and ran, with values that look like credentials filtered out.
+- **Sign-in**: Claude Code signs in with the person's own Claude subscription or API key. Calling the model from Mastra directly would
+  need an API key. Anthropic doesn't let a product collect or route other people's subscription sign-ins, so a hosted
+  Beethoven needs API keys, or each person signing in to Claude Code through Anthropic's own flow.
+- **Mastra is required** when `BEETHOVEN_AGENT_URL` is set. A turn waits 20 seconds for it, then fails saying so. Without the setting
+  Beethoven runs the agent itself, from its own copy of the instructions; that path goes when we switch.
 - AI-DLC's stages are never copied into Mastra workflows: two trackers of the same gates could disagree.
 - Software marks its prompts `source: "workflow"`. AI-DLC then refuses them as answers or approvals. This is a label, not
   a lock: whoever holds a person's API token can leave it out. Service tokens that can only be software come before any hosted use.
@@ -120,7 +131,7 @@ and waits for all of them. How their branches are merged is still to be designed
 
 ## Changes elsewhere
 
-- **System prompt**: the short one (built), plus one line for work: put questions and gates in the final message and end the turn.
+- **System prompt**: the short one, now in Mastra (built), plus one line for work: put questions and gates in the final message and end the turn.
 - **Pull requests**: opened after build and test is approved. Review comments and failing CI still come back as prompts.
 - **Insights**: time per stage, time waiting on people, changes requested per stage, cost per work. Answers and approvals
   stop counting as extra cycles. First-try rate stays for quick tasks only.
@@ -149,11 +160,13 @@ Tested with AI-DLC 2.12.0 in the playground sandbox:
 - Questions answered and a stage approved with the web buttons; both recorded by AI-DLC as a person's.
 - An approval sent by software was refused and the gate stayed open.
 - A Mastra run waited through questions, two gates and a restart of Mastra, then finished.
+- The agent defined in Mastra ran sessions, follow-ups, a stop and an AI-DLC start in the sandbox, on a Claude subscription, with a trace of each turn.
 - With its own files excluded from git, setup leaves 8 files and 392 lines, and its doctor reports no problems.
 - Records carry over to a fresh sandbox, through git or as a plain archive.
 
 Not tested yet, and what each could change:
 
+- The Mastra agent on Modal sandboxes; only Docker was tried.
 - A whole workflow to its end; the longest run stopped at its second gate.
 - Triage by a model (no key was set).
 - Building in unit worktrees, which don't contain the excluded `.claude/` (step 3). If builders need it, link it in.
