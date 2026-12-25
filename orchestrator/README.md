@@ -11,6 +11,9 @@ turn uses it. A model or effort picked in Beethoven wins over the one here.
 It is Claude Code, running in the session's sandbox and signed in with what is set in Beethoven, a Claude subscription included.
 Studio's own chat can't run it, because it has no sandbox: start a session in Beethoven, then find it under **Traces**.
 
+In production (`Dockerfile`), Studio is only reachable through Beethoven, at `/mastra`. See
+[the setup](../README.md#with-mastra-beside-it).
+
 Saving a file here restarts `npm run dev`, which ends the turns that are running.
 
 ## Run
@@ -20,7 +23,7 @@ Needs Node 22.18 or later and a running Beethoven (`scripts/aidlc-playground.sh`
     npm install
     npm run dev
 
-Then open Studio at http://127.0.0.1:4111 to start a workflow and follow it.
+Then open **Traces** in Beethoven, or http://127.0.0.1:4111/mastra, to start a workflow and follow it.
 
 | Variable | Default | For |
 |---|---|---|
