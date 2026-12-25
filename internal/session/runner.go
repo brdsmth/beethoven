@@ -709,22 +709,27 @@ func (m *Manager) turnEnv(ctx context.Context, s store.Session, p store.Prompt, 
 	return env, nil
 }
 
+// systemPrompt is what every agent is told on top of its own prompt: where
+// it is working and how to use what the server gives it. The extra
+// instructions from the settings and the project follow.
 func systemPrompt(s store.Session, eff Effective) string {
 	var b strings.Builder
-	b.WriteString("You are a background coding agent working unattended in an isolated Linux container. ")
-	b.WriteString("Nobody is watching live: do not ask questions; make reasonable assumptions, state them in your final message, and carry the task through to the end.\n")
-	if e := eff.Environment; e != nil {
-		fmt.Fprintf(&b, "You are working in the %q environment", e.Name)
-		if e.Description != "" {
-			fmt.Fprintf(&b, ": %s", e.Description)
-		}
-		b.WriteString(".\n")
+	b.WriteString("# BACKGROUND\nYou are an agent working")
+	if len(s.Repos) > 0 {
+		b.WriteString(" on " + strings.Join(store.RepoNames(s.Repos), ", "))
 	}
+	if e := eff.Environment; e != nil {
+		b.WriteString(" in " + e.Name)
+		if e.Description != "" {
+			b.WriteString(": " + e.Description)
+		}
+	}
+	b.WriteString("\n")
 	switch len(s.Repos) {
 	case 0:
-		fmt.Fprintf(&b, "Your workspace is %s, a scratch git repository with no remote.\n", Workdir(s))
+		fmt.Fprintf(&b, "Your workspace is %s, a scratch git repository with no remote\n", Workdir(s))
 	case 1:
-		fmt.Fprintf(&b, "Your workspace is %s, a clone of %s, checked out on branch %s.\n", Workdir(s), s.Repos[0].Repo, s.Branch)
+		fmt.Fprintf(&b, "Your workspace is %s, a clone of %s, checked out on branch %s\n", Workdir(s), s.Repos[0].Repo, s.Branch)
 	default:
 		fmt.Fprintf(&b, "Your workspace is %s. It holds these clones, each checked out on branch %s:\n", Workdir(s), s.Branch)
 		for i, ref := range s.Repos {
@@ -735,24 +740,19 @@ func systemPrompt(s store.Session, eff Effective) string {
 			b.WriteString("\n")
 		}
 	}
+	b.WriteString("\n# GENERAL\n")
 	if len(s.Repos) > 0 {
-		b.WriteString("Commit your work with git as you go; the commit identity is already configured. ")
-		b.WriteString("Do not push or open pull requests with git or gh; call the create_pull_request tool when the work is ready to publish")
-		if len(s.Repos) > 1 {
-			b.WriteString(", once per repository you changed, naming the repository")
-		}
-		b.WriteString(". To check whether a pull request can merge or how its CI is doing, call pull_request_status. ")
-		b.WriteString("To reply on an issue or pull request, or label one, call the comment and add_labels tools. ")
-		b.WriteString("Reviews, comments and failing CI on your pull request, and replies on threads you commented on, come back to you as new prompts; " +
-			"call follow or unfollow to choose other threads.\n")
+		b.WriteString("Commit your work with git as you go; the commit identity is already configured. " +
+			"Do not push or open pull requests with git or gh; call the create_pull_request tool when the work is ready to publish. " +
+			"To check whether a pull request can merge or how its CI is doing, call pull_request_status. " +
+			"To reply on an issue or pull request, or label one, call the comment and add_labels tools.\n\n")
 	}
-	b.WriteString("When the person asks to see a file, or you make something visual (a mockup, screenshot, chart or image), call show_file to open it in the viewer beside the conversation.\n")
+	b.WriteString("When the person asks to see a file, or you make something visual (a mockup, screenshot, chart or image), " +
+		"call `show_file` to open it in the viewer beside the conversation.\n\n")
 	b.WriteString("Run what the person would want to watch or use themselves (a dev server, a test suite, a long build, an interactive program) with run_in_terminal: " +
-		"it runs in a terminal beside the conversation that they see live and can type in, and it keeps running after you finish. Use your own shell for everything else.\n")
-	b.WriteString("For independent pieces of work that can proceed in parallel, you can start child sessions with spawn_session and follow them with get_session.\n")
+		"it runs in a terminal beside the conversation that they see live and can type in, and it keeps running after you finish. Use your own shell for everything else.\n\n")
 	b.WriteString("If the work needs a toolchain the sandbox lacks (a mobile app with Expo, Android builds, Go, Rust, Bun, Python with uv), " +
 		"call list_capabilities and add_capability instead of installing it by hand: a capability comes with instructions, and later sessions get it too.\n")
-	b.WriteString("If the person asks for a plan, reply with the plan and stop there: do not change files, commit or open pull requests until they ask you to go ahead.\n")
 	b.WriteString("Finish with a short summary of what you did and anything left undone.")
 	if eff.Instructions != "" {
 		b.WriteString("\n\n" + eff.Instructions)
