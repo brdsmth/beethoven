@@ -103,6 +103,18 @@ var (
 
 var states = map[string]string{" ": Todo, "-": Current, "?": Approval, "R": Revising, "x": Completed, "S": Skipped}
 
+// proposed is new work whose plan a person has yet to agree. How AI-DLC put
+// it to them is in the conversation.
+func proposed(f file) (*Work, error) {
+	var q struct {
+		Text string `json:"text"`
+	}
+	if err := json.Unmarshal([]byte(f.data), &q); err != nil {
+		return nil, fmt.Errorf("%s: %w", f.path, err)
+	}
+	return &Work{Title: q.Text, Stages: []Stage{}, Request: &Request{Kind: Reply}}, nil
+}
+
 // Parse reads what Script printed. It returns nil when there is no work.
 func Parse(out []byte) (*Work, error) {
 	files, err := split(out)
@@ -116,6 +128,9 @@ func Parse(out []byte) (*Work, error) {
 	}
 	var active string
 	for _, f := range files {
+		if strings.Contains(f.path, "/sessions/questions/") {
+			return proposed(f)
+		}
 		switch path.Base(f.path) {
 		case "intents.json":
 			if err := json.Unmarshal([]byte(f.data), &rows); err != nil {
