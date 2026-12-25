@@ -382,15 +382,23 @@ type createReq struct {
 	Visibility    string          `json:"visibility"` // workspace, team or private; the team's default otherwise
 }
 
+// sourceOf is where a request says it comes from. Software acting on its own
+// says "workflow", so its prompts don't count as a person's: they can't
+// answer or approve anything in AI-DLC.
+func sourceOf(claimed string) string {
+	if claimed == "cli" || claimed == session.SourceWorkflow {
+		return claimed
+	}
+	return "web"
+}
+
 func (s *Server) createSession(w http.ResponseWriter, r *http.Request) {
 	var in createReq
 	files, ok := decodeWithFiles(w, r, &in)
 	if !ok {
 		return
 	}
-	if in.Source != "cli" {
-		in.Source = "web"
-	}
+	in.Source = sourceOf(in.Source)
 	if strings.TrimSpace(in.Repo) != "" {
 		in.Repos = append([]store.RepoRef{{Repo: in.Repo, BaseBranch: in.BaseBranch}}, in.Repos...)
 	}
@@ -504,9 +512,7 @@ func (s *Server) postPrompt(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if in.Source != "cli" {
-		in.Source = "web"
-	}
+	in.Source = sourceOf(in.Source)
 	p, err := s.M.Enqueue(r.Context(), r.PathValue("id"), session.PromptInput{Content: in.Content, Attachments: files,
 		Model: in.Model, Effort: in.Effort, Author: s.author(r), AccountID: accountOf(r), Source: in.Source})
 	if err != nil {

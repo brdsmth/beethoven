@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/brdsmth/beethoven/internal/aidlc"
 	"github.com/brdsmth/beethoven/internal/sandbox"
 	"github.com/brdsmth/beethoven/internal/session"
 	"github.com/brdsmth/beethoven/internal/store"
@@ -29,6 +30,8 @@ type Provider struct {
 	Pushes  []sandbox.Cmd
 	Files   map[string][]byte // files written into sandboxes, by path; read with File
 	BootErr bool              // make boot fail
+	Work    []byte            // what aidlc.Script prints; set with PutWork
+	leaves  []byte            // what the agent leaves as Work on its next turn
 	// Capabilities: what the repositories name and suggest, which ones fail
 	// to install, and every capability script run besides boot.
 	RepoCapabilities []string
@@ -174,6 +177,11 @@ func (p *Provider) Exec(ctx context.Context, id string, c sandbox.Cmd) (int, err
 		p.capabilities(c, true)
 		fmt.Fprintln(c.Stdout, "::phase ready")
 		return 0, nil
+	case len(c.Args) == 3 && c.Args[0] == "sh" && c.Args[2] == aidlc.Script:
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		c.Stdout.Write(p.Work)
+		return 0, nil
 	case len(c.Args) == 3 && c.Args[0] == "sh" && strings.Contains(c.Args[2], "push --force"):
 		p.mu.Lock()
 		p.Pushes = append(p.Pushes, c)
@@ -204,6 +212,20 @@ func (p *Provider) Exec(ctx context.Context, id string, c sandbox.Cmd) (int, err
 	return p.claude(ctx, c)
 }
 
+// PutWork sets the AI-DLC files in every sandbox, as aidlc.Script prints them.
+func (p *Provider) PutWork(out []byte) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.Work = out
+}
+
+// LeaveWork has the agent leave AI-DLC files as given on its next turn.
+func (p *Provider) LeaveWork(out []byte) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.leaves = out
+}
+
 // PutFile puts a file in every sandbox, for the agent to have written.
 func (p *Provider) PutFile(path string, data []byte) {
 	p.mu.Lock()
@@ -225,6 +247,9 @@ func (p *Provider) claude(ctx context.Context, c sandbox.Cmd) (int, error) {
 		sid = fmt.Sprintf("convo-%d", len(p.convos)+1)
 	}
 	p.convos[sid]++
+	if p.leaves != nil {
+		p.Work, p.leaves = p.leaves, nil
+	}
 	turn := p.convos[sid]
 	p.mu.Unlock()
 

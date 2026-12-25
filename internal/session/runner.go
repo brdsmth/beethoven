@@ -158,6 +158,9 @@ func (r *runner) finish(p store.Prompt, o outcome, ctxErr error) {
 // settle derives the session status once its queue is empty. mu held.
 func (r *runner) settle() {
 	status := map[string]string{store.Done: "done", store.Failed: "failed", store.Cancelled: "stopped"}[r.last]
+	if status == "done" {
+		status = workStatus(r.s.Work)
+	}
 	if status == "" {
 		status = "idle"
 	}
@@ -198,6 +201,7 @@ func (r *runner) execute(ctx context.Context, p store.Prompt) outcome {
 	}
 	defer release()
 	s := r.snapshot()
+	defer r.followWork(id, p.ID, r.workBefore(ctx, id))
 	eff, err := r.m.Effective(ctx, s.EnvironmentID)
 	if err != nil {
 		return outcome{status: store.Failed, err: err.Error()}
@@ -715,9 +719,10 @@ func (m *Manager) turnEnv(ctx context.Context, s store.Session, p store.Prompt, 
 }
 
 // fromPerson reports whether somebody wrote the prompt themselves, rather
-// than an automation, another agent or a thread the session follows.
+// than an automation, another agent, a thread the session follows or a
+// workflow outside Beethoven.
 func fromPerson(p store.Prompt) bool {
-	return p.AutomationID == "" && p.Source != "agent" && p.Source != "relay"
+	return p.AutomationID == "" && p.Source != "agent" && p.Source != "relay" && p.Source != SourceWorkflow
 }
 
 // systemPrompt is what every agent is told on top of its own prompt: where
