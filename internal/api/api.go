@@ -25,6 +25,7 @@ import (
 	"github.com/brdsmth/beethoven/internal/session"
 	"github.com/brdsmth/beethoven/internal/slack"
 	"github.com/brdsmth/beethoven/internal/store"
+	"github.com/brdsmth/beethoven/internal/terminal"
 	"github.com/brdsmth/beethoven/internal/tools"
 )
 
@@ -93,6 +94,10 @@ func (s *Server) Handler() http.Handler {
 	api("GET /api/sessions/{id}/artifacts", s.artifacts)
 	api("GET /api/sessions/{id}/artifacts/{aid}", s.artifact)
 	api("POST /api/sessions/{id}/capabilities", s.addCapability)
+	api("POST /api/sessions/{id}/terminals", s.openTerminal)
+	api("POST /api/sessions/{id}/terminals/{tid}/input", s.typeInTerminal)
+	api("PUT /api/sessions/{id}/terminals/{tid}/size", s.resizeTerminal)
+	api("DELETE /api/sessions/{id}/terminals/{tid}", s.closeTerminal)
 	api("GET /api/sessions/{id}/events", s.sessionEvents)
 	api("GET /api/sessions/{id}/threads", s.threads)
 	api("PUT /api/sessions/{id}/threads", s.muteThread)
@@ -420,7 +425,8 @@ func (s *Server) getSession(w http.ResponseWriter, r *http.Request) {
 		replyErr(w, err)
 		return
 	}
-	reply(w, http.StatusOK, map[string]any{"session": sess, "prompts": orEmpty(prompts), "pull_requests": orEmpty(pulls)})
+	reply(w, http.StatusOK, map[string]any{"session": sess, "prompts": orEmpty(prompts), "pull_requests": orEmpty(pulls),
+		"can_prompt": access.PromptSession(actor(r), sess)})
 }
 
 // insightOptions reads what to measure: the last ?days calendar days
@@ -687,6 +693,7 @@ func (s *Server) sessionEvents(w http.ResponseWriter, r *http.Request) {
 			break
 		}
 	}
+	s.sendTerminals(r, stream, id)
 	stream.flush()
 	stream.follow(r, sub, func(e store.Event) (store.Event, bool) {
 		if e.Seq != 0 && e.Seq <= after {
@@ -1096,7 +1103,8 @@ func replyErr(w http.ResponseWriter, err error) {
 		code = http.StatusBadRequest
 	case errors.Is(err, session.ErrUnauthorized):
 		code = http.StatusUnauthorized
-	case errors.Is(err, automation.ErrBusy), errors.Is(err, automation.ErrDisabled):
+	case errors.Is(err, automation.ErrBusy), errors.Is(err, automation.ErrDisabled),
+		errors.Is(err, terminal.ErrBusy), errors.Is(err, terminal.ErrClosed):
 		code = http.StatusConflict
 	}
 	fail(w, code, err.Error())

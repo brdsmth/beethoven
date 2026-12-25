@@ -2,11 +2,13 @@ import { createContext } from 'preact';
 import { useContext, useEffect, useState } from 'preact/hooks';
 import { Icon, Select } from './components';
 import { Markdown } from './markdown';
-import { Seg, readPref, writePref } from './util';
+import { TerminalView, closeTerminal, type Feed, type Term } from './terminal';
+import { Seg, fail, readPref, writePref } from './util';
 
 // The viewer: a resizable panel beside a session's timeline that shows the
 // files the agent shows with show_file. Each file is a snapshot taken out
-// of the sandbox; showing the same path again adds a version.
+// of the sandbox; showing the same path again adds a version. The session's
+// terminals (terminal.tsx) are tabs of it too.
 
 /** A shown file, as the artifact event and the list endpoint describe it. */
 export type Shown = { id: string; path: string; name: string; title?: string; content_type: string; size: number };
@@ -24,13 +26,16 @@ const fileURL = (session: string, id: string, download = false) =>
 export const size = (n: number) =>
   n < 1024 ? `${n} B` : n < 1 << 20 ? `${(n / 1024).toFixed(n < 10240 ? 1 : 0)} KB` : `${(n / (1 << 20)).toFixed(1)} MB`;
 
-/** The panel: one tab per file path, the chosen version of it, and a handle
- * on its left edge to resize it. */
-export function Viewer({ session, files, open, setOpen, close }: {
-  session: string; files: Shown[]; open: string; setOpen: (id: string) => void; close: () => void;
+/** The panel: a tab per terminal and per file path, the chosen version of a
+ * file, and a handle on its left edge to resize it. open is a terminal's or
+ * a file's id. */
+export function Viewer({ session, files, terms, feed, canType, open, setOpen, addTerminal, close }: {
+  session: string; files: Shown[]; terms: Term[]; feed: (id: string) => Feed; canType: boolean;
+  open: string; setOpen: (id: string) => void; addTerminal?: () => void; close: () => void;
 }) {
   const [width, setWidth] = useState(() => readPref<number>(WIDTH_PREF) ?? 560);
-  const current = files.find(f => f.id === open) ?? files[files.length - 1];
+  const term = terms.find(t => t.id === open) ?? (files.length ? undefined : terms[terms.length - 1]);
+  const current = term ? undefined : files.find(f => f.id === open) ?? files[files.length - 1];
   // Tabs: each path once, most recently shown last.
   const paths = [...new Map(files.map(f => [f.path, f])).values()];
   const versions = files.filter(f => f.path === current?.path);
@@ -64,19 +69,34 @@ export function Viewer({ session, files, open, setOpen, close }: {
   };
 
   return (
-    <aside class="viewer" style={{ width: `${width}px` }} aria-label="File viewer">
+    <aside class="viewer" style={{ width: `${width}px` }} aria-label="Files and terminals">
       <div class="viewer-handle" role="separator" aria-orientation="vertical" aria-label="Resize the viewer" tabIndex={0}
         onPointerDown={drag} onKeyDown={nudge} />
       <div class="viewer-tabs" role="tablist">
+        {terms.map(t => (
+          <span key={t.id} class={'viewer-tab term-tab' + (t === term ? ' on' : '')}>
+            <button type="button" role="tab" aria-selected={t === term} title={t.command || t.name} onClick={() => setOpen(t.id)}>
+              <span class={'term-dot ' + t.status} title={TERM_STATUS[t.status]} />
+              <span class="ellipsis">{t.name}</span>
+            </button>
+            {canType && (
+              <button type="button" class="term-x" title="Close the terminal and end what runs in it" aria-label={`Close terminal ${t.name}`}
+                onClick={() => closeTerminal(session, t.id).catch(fail)}><Icon name="x" size={11} /></button>
+            )}
+          </span>
+        ))}
         {paths.map(f => (
           <button key={f.path} type="button" role="tab" aria-selected={f.path === current?.path} title={f.path}
             class={'viewer-tab' + (f.path === current?.path ? ' on' : '')} onClick={() => setOpen(latest(f.path).id)}>
             <span class="ellipsis">{f.name}</span>
           </button>
         ))}
+        {addTerminal && (
+          <button type="button" class="btn icon term-add" title="New terminal" aria-label="New terminal" onClick={addTerminal}><Icon name="plus" size={14} /></button>
+        )}
         <button type="button" class="btn icon viewer-close" aria-label="Close the viewer" onClick={close}><Icon name="x" size={14} /></button>
       </div>
-      {current ? (
+      {term ? <TerminalView key={term.id} session={session} term={term} feed={feed(term.id)} canType={canType} /> : current ? (
         <>
           <div class="viewer-bar">
             <div class="viewer-what">
@@ -96,6 +116,10 @@ export function Viewer({ session, files, open, setOpen, close }: {
     </aside>
   );
 }
+
+const TERM_STATUS: Record<Term['status'], string> = {
+  starting: 'Starting', idle: 'At the prompt', busy: 'Running a command', closed: 'Closed',
+};
 
 const DEVICES: [string, string][] = [['full', 'Full'], ['tablet', 'Tablet'], ['phone', 'Phone']];
 const DEVICE_WIDTH: Record<string, string> = { full: '100%', tablet: '820px', phone: '390px' };

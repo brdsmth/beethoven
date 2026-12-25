@@ -10,6 +10,7 @@ import { span } from './insights';
 import { Link, Markdown, safeHref } from './markdown';
 import { TeamLabel, VisibilityBadge, useTeamIndex } from './teams';
 import { Icon, useDismiss } from './components';
+import { Feed, openTerminal, type Term } from './terminal';
 import { ShownCard, Viewer, ViewerContext, type Shown } from './viewer';
 import { Chip, Dot, MODELS, Spinner, ago, dur, effortLevels, fail, modEnter, money, title, useLoad, useTick } from './util';
 
@@ -30,16 +31,20 @@ type Model = {
   caps: { enabled: string[]; suggested: string[] }; // the sandbox's capabilities, and those its repositories suggest
   files: Shown[]; // shown in the viewer, oldest first
   threadNotes: number; // notes about the session's threads so far, to know when to look at them again
+  terms: Term[]; // the open terminals, oldest first
+  feeds: Record<string, Feed>; // what each has printed
   seq: number;
 };
 const newModel = (): Model => ({
-  prompts: {}, blocks: [], groups: {}, results: {}, ends: {}, deltas: {}, logs: {}, caps: { enabled: [], suggested: [] }, files: [], threadNotes: 0, seq: 0,
+  prompts: {}, blocks: [], groups: {}, results: {}, ends: {}, deltas: {}, logs: {}, caps: { enabled: [], suggested: [] }, files: [], terms: [], feeds: {}, threadNotes: 0, seq: 0,
 });
 
 function group(m: Model, id: string) {
   if (!m.groups[id]) m.blocks.push((m.groups[id] = { id, items: [] }));
   return m.groups[id];
 }
+
+const feedOf = (m: Model, id: string) => (m.feeds[id] ||= new Feed());
 
 function apply(m: Model, e: Ev) {
   if (e.seq) {
@@ -56,6 +61,10 @@ function apply(m: Model, e: Ev) {
   switch (e.type) {
     case 'capabilities': m.caps = { enabled: d.enabled || [], suggested: d.suggested || [] }; return;
     case 'session': m.session = d; return;
+    case 'terminals':
+      m.terms = e.data;
+      for (const id of Object.keys(m.feeds)) if (!m.terms.some(t => t.id === id)) delete m.feeds[id];
+      return;
     case 'delta': m.deltas[p] = (m.deltas[p] || '') + d.text; return;
     case 'log': (m.logs[p] ||= []).push(d.text); m.logs[p].splice(0, m.logs[p].length - 50); return;
     case 'tool.result': m.results[p + ':' + d.id] = d; return;
@@ -72,6 +81,11 @@ function apply(m: Model, e: Ev) {
   else m.blocks.push(e);
 }
 
+/** Whether a sandbox event between prompts has nothing to add: another
+ * followed it, or the strip above the composer shows the same state. */
+const superseded = (next: Group | Ev | undefined, e: Ev, s: Session) =>
+  next ? !('items' in next) && next.type === 'sandbox' : e.data?.state === s.sandbox && s.status !== 'running';
+
 export function SessionView({ id }: { id: string }) {
   const [m] = useState(newModel);
   const [, rerender] = useReducer((n: number) => n + 1, 0);
@@ -80,7 +94,9 @@ export function SessionView({ id }: { id: string }) {
   const [prs, setPrs] = useState<PullRequest[]>([]);
   const scroller = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
-  const [viewing, setViewing] = useState(''); // the shown file open in the viewer
+  const [viewing, setViewing] = useState(''); // the shown file or terminal open in the viewer
+  const [canPrompt, setCanPrompt] = useState(false);
+  const [opening, setOpening] = useState(false); // a terminal is, which may start the sandbox
   const [viewer, setViewer] = useState(false);
   const openFile = (fid: string) => { setViewing(fid); setViewer(true); };
   useTick();
@@ -89,17 +105,26 @@ export function SessionView({ id }: { id: string }) {
     let raf = 0;
     const bump = () => { raf ||= requestAnimationFrame(() => { raf = 0; rerender(0); }); };
     const loadKids = () => get<Session[]>(`/api/sessions?parent=${id}`).then(setKids, () => {});
+    const known = new Set<string>(); // terminals seen, so that the agent's open once
     const stop = subscribe(() => `/api/sessions/${id}/events${m.seq ? '?after=' + m.seq : ''}`, e => {
+      if (e.type === 'terminal.output') { feedOf(m, e.data.id).push(e.data.from, e.data.data); return; } // the terminal draws it
       apply(m, e);
       if (e.type === 'child') loadKids();
       // A file the agent shows just now opens; replayed ones wait for a click.
       if (e.type === 'artifact' && e.data?.kind === 'file' && Date.now() - Date.parse(e.at) < 60_000) openFile(e.data.id);
+      if (e.type === 'terminals') { // so does a terminal the agent opens
+        for (const t of m.terms) {
+          if (!known.has(t.id) && t.by === 'agent' && Date.now() - Date.parse(t.opened_at) < 60_000) openFile(t.id);
+          known.add(t.id);
+        }
+      }
       bump();
     });
-    get<{ session: Session; prompts: Prompt[]; pull_requests: PullRequest[] }>(`/api/sessions/${id}`).then(r => {
+    get<{ session: Session; prompts: Prompt[]; pull_requests: PullRequest[]; can_prompt: boolean }>(`/api/sessions/${id}`).then(r => {
       m.session ||= r.session;
       for (const p of r.prompts) m.prompts[p.id] ||= p;
       setPrs(r.pull_requests);
+      setCanPrompt(r.can_prompt);
       bump();
     }, e => { if (e.status === 404) stop(); setMissing(e.message); });
     loadKids();
@@ -118,16 +143,37 @@ export function SessionView({ id }: { id: string }) {
   const s = m.session;
   if (missing) return <div class="page"><p class="empty">{missing}</p></div>;
   if (!s) return <div class="page"><p class="empty">Loading…</p></div>;
-  const files = m.files.length > 0 && (
-    <button type="button" class={'btn' + (viewer ? ' on' : '')} aria-pressed={viewer} onClick={() => setViewer(!viewer)}>
-      <Icon name="panel" size={14} /> Files <span class="dim">{new Set(m.files.map(f => f.path)).size}</span>
-    </button>
+  const addTerminal = async () => {
+    if (opening) return;
+    setOpening(true);
+    try { openFile((await openTerminal(s.id)).id); } catch (e) { fail(e); }
+    setOpening(false);
+  };
+  const mayOpen = canPrompt && !s.archived;
+  const onTerm = viewer && (m.terms.some(t => t.id === viewing) || (!m.files.length && m.terms.length > 0));
+  const onFile = viewer && !onTerm && m.files.length > 0;
+  const buttons = (
+    <>
+      {(mayOpen || m.terms.length > 0) && (
+        <button type="button" class={'btn' + (onTerm ? ' on' : '')} aria-pressed={onTerm} disabled={opening}
+          title={m.terms.length ? 'Terminals in the sandbox, shared with the agent' : 'Open a terminal in the sandbox, shared with the agent'}
+          onClick={() => onTerm ? setViewer(false) : m.terms.length ? openFile(m.terms[m.terms.length - 1].id) : addTerminal()}>
+          {opening ? <Spinner /> : <Icon name="terminal" size={14} />} Terminal {m.terms.length > 0 && <span class="dim">{m.terms.length}</span>}
+        </button>
+      )}
+      {m.files.length > 0 && (
+        <button type="button" class={'btn' + (onFile ? ' on' : '')} aria-pressed={onFile}
+          onClick={() => onFile ? setViewer(false) : openFile(m.files[m.files.length - 1].id)}>
+          <Icon name="panel" size={14} /> Files <span class="dim">{new Set(m.files.map(f => f.path)).size}</span>
+        </button>
+      )}
+    </>
   );
   return (
     <ViewerContext.Provider value={openFile}>
       <div class="split">
         <div class="session">
-          <Header s={s} kids={kids} stats={<Stats m={m} prs={prs} />} caps={m.caps} changed={x => { m.session = x; rerender(0); }} extra={files}
+          <Header s={s} kids={kids} stats={<Stats m={m} prs={prs} />} caps={m.caps} changed={x => { m.session = x; rerender(0); }} extra={buttons}
             version={Object.keys(m.prompts).length + m.threadNotes + (s.repos.filter(r => r.pr_url).length)} />
           <div class="timeline" ref={scroller} onScroll={() => {
             const el = scroller.current!;
@@ -137,13 +183,16 @@ export function SessionView({ id }: { id: string }) {
               {m.blocks.map((b, i) => 'items' in b
                 // Queued prompts wait in the composer's queue, and the strip above it shows a stopped sandbox.
                 ? m.prompts[b.id]?.status !== 'queued' && <PromptGroup key={b.id} g={b} m={m} />
-                : !(i === m.blocks.length - 1 && b.type === 'sandbox' && b.data?.state === s.sandbox && s.status !== 'running')
+                : !(b.type === 'sandbox' && superseded(m.blocks[i + 1], b, s))
                   && <Item key={b.seq} e={b} m={m} live={false} />)}
             </div>
           </div>
           <Composer m={m} s={s} prs={prs} />
         </div>
-        {viewer && m.files.length > 0 && <Viewer session={s.id} files={m.files} open={viewing} setOpen={setViewing} close={() => setViewer(false)} />}
+        {viewer && m.files.length + m.terms.length > 0 && (
+          <Viewer session={s.id} files={m.files} terms={m.terms} feed={tid => feedOf(m, tid)} canType={canPrompt} open={viewing}
+            setOpen={setViewing} addTerminal={mayOpen ? addTerminal : undefined} close={() => setViewer(false)} />
+        )}
       </div>
     </ViewerContext.Provider>
   );

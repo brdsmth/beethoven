@@ -124,10 +124,19 @@ events. The Claude Code harness runs `claude -p --output-format stream-json` and
 conversation with `--resume`. Adding another agent is one file.
 
 **Tools.** The server hosts an MCP server that every agent connects to with its session's token:
-`create_pull_request`, `show_file` (see Viewer), `comment` and `add_labels` (on issues and pull requests), `pull_request_status` (GitHub's mergeable state and CI checks for the
+`create_pull_request`, `show_file` (see Viewer), `run_in_terminal`, `read_terminal` and `type_in_terminal` (see Terminals), `comment` and `add_labels` (on issues and pull requests), `pull_request_status` (GitHub's mergeable state and CI checks for the
 session's PR), `spawn_session`, `send_prompt`, `get_session` (which can wait for a child to
 finish), `list_sessions`, `stop_session`, and `list_capabilities` and `add_capability` (see
 Capabilities). Agents only reach their own direct children; children nest at most two levels deep.
+
+**Terminals.** A session's side panel holds terminals: shells in its sandbox, shared by the agent and
+people. The agent runs what's worth watching there (a dev server, a test suite) and the panel opens
+as it does; whoever can see the session watches live, and whoever can prompt it can type, open more
+and close them. A terminal has the agent's environment, secrets included. What runs in one outlives
+the agent's turn but not the sandbox: terminals don't hold off the idle stop, though typing does.
+Their output isn't stored in the timeline, beyond what the agent's tool calls return. The shell runs
+on a pseudo-terminal made by `script`, so a custom sandbox image needs `bash` and util-linux's
+`script` (`internal/terminal`).
 
 **Pull requests.** The agent commits; `create_pull_request` makes the server push the session's
 branch (`beethoven/<id>`) from inside the sandbox with a token passed to that one command, then open
@@ -485,6 +494,8 @@ HTML and SVG included, downloads, so a file can't run script as the person viewi
 | `GET /api/events` | live state of every session |
 | `/api/automations[/{id}[/run\|/runs]]` | CRUD, run now, run history |
 | `GET /api/sessions/{id}/artifacts[/{aid}]` | files shown in the viewer; one file's content (`?download=1` saves it) |
+| `POST /api/sessions/{id}/terminals` | open a terminal; their state and output arrive on the session's event stream (`terminals`, `terminal.output`) |
+| `POST /api/sessions/{id}/terminals/{tid}/input` · `PUT …/size` · `DELETE …/{tid}` | type `{data}`; resize `{cols, rows}`; close |
 | `POST /hooks/{id}` | fire an automation; `Authorization: Bearer <hook token>` |
 | `POST /api/automations/{id}/hook-token` | make a new webhook token for an automation, replacing the old one; shown once |
 | `POST /webhooks/github` | GitHub event deliveries, signed with the app's webhook secret |
@@ -540,6 +551,7 @@ internal/session     sessions: queue, event log, sandbox lifecycle, PRs, boot sc
 internal/sandbox     Provider interface, Docker and Modal implementations, sandbox Dockerfile
 internal/agent       Harness interface, Claude Code implementation
 internal/tools       MCP tool server
+internal/terminal    shells on pseudo-terminals in sandboxes
 internal/automation  schedules, webhooks, repository events, failure policy
 internal/relay       threads' comments, reviews and CI back to their sessions, within bounds
 internal/event       host-neutral repository events and the triggers that match them
