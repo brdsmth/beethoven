@@ -73,6 +73,7 @@ Server environment:
   BEETHOVEN_IDLE          stop idle sandboxes after (10m)
   BEETHOVEN_TURN_TIMEOUT  limit for one prompt (2h)
   BEETHOVEN_MODEL         initial default model (then: Settings)
+  BEETHOVEN_AGENT_URL     Mastra server that defines the agent (see orchestrator/)
   BEETHOVEN_GITHUB_APP    a preconfigured GitHub App: credentials JSON, or a file holding it
   BEETHOVEN_SLACK_APP     a preconfigured Slack app: credentials JSON, or a file holding it
   BEETHOVEN_GITHUB_WEBHOOK_SECRET
@@ -193,6 +194,7 @@ func serve(args []string) error {
 		TokenKey:    tokenKey[:],
 		Committer:   store.Author{Name: "Beethoven", Email: "beethoven@localhost"},
 		Env:         passEnv,
+		AgentURL:    os.Getenv("BEETHOVEN_AGENT_URL"),
 		CacheDir:    filepath.Join(*dataDir, "cache", "capabilities"),
 	}, db, box, agent.Claude{}, gh, log)
 	auto := automation.New(m, log)

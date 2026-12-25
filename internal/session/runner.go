@@ -237,7 +237,7 @@ func (r *runner) execute(ctx context.Context, p store.Prompt) outcome {
 			Tools:  &agent.Tools{URL: r.m.cfg.ToolsURL, Token: r.m.Token(s.ID)},
 			MCP:    servers,
 		}
-		res, stderr, code, err := r.runAgent(ctx, id, p.ID, t, maps.Clone(env))
+		res, stderr, code, err := r.runAgent(ctx, id, p, t, eff, maps.Clone(env))
 		if res.Session != "" {
 			r.update(func(s *store.Session) { s.AgentSession = res.Session })
 		}
@@ -261,7 +261,7 @@ func (r *runner) execute(ctx context.Context, p store.Prompt) outcome {
 	}
 }
 
-func (r *runner) runAgent(ctx context.Context, box, promptID string, t agent.Turn, env map[string]string) (agent.Result, string, int, error) {
+func (r *runner) runAgent(ctx context.Context, box string, p store.Prompt, t agent.Turn, eff Effective, env map[string]string) (agent.Result, string, int, error) {
 	inv := r.m.agent.Command(t)
 	maps.Copy(env, inv.Env)
 	pr, pw := io.Pipe()
@@ -269,15 +269,21 @@ func (r *runner) runAgent(ctx context.Context, box, promptID string, t agent.Tur
 	go func() {
 		results <- r.m.agent.Decode(pr, func(e agent.Event) {
 			if e.Type == agent.Delta {
-				r.publish(promptID, e.Type, e.Data)
+				r.publish(p.ID, e.Type, e.Data)
 			} else {
-				r.emit(promptID, e.Type, e.Data)
+				r.emit(p.ID, e.Type, e.Data)
 			}
 		})
 	}()
 	stderr := &tail{max: 8 << 10}
-	code, err := r.m.box.Exec(ctx, box, sandbox.Cmd{Args: inv.Args, Env: env, Dir: Workdir(r.snapshot()),
-		Stdin: strings.NewReader(inv.Stdin), Stdout: pw, Stderr: stderr})
+	var code int
+	var err error
+	if r.m.cfg.AgentURL != "" {
+		code, err = r.runMastra(ctx, box, p, t, eff, env, pw, stderr)
+	} else {
+		code, err = r.m.box.Exec(ctx, box, sandbox.Cmd{Args: inv.Args, Env: env, Dir: Workdir(r.snapshot()),
+			Stdin: strings.NewReader(inv.Stdin), Stdout: pw, Stderr: stderr})
+	}
 	pw.Close()
 	return <-results, stderr.String(), code, err
 }
@@ -725,10 +731,8 @@ func fromPerson(p store.Prompt) bool {
 	return p.AutomationID == "" && p.Source != "agent" && p.Source != "relay" && p.Source != SourceWorkflow
 }
 
-// systemPrompt is what every agent is told on top of its own prompt: where
-// it is working and how to use what the server gives it. The extra
-// instructions from the settings and the project follow.
-func systemPrompt(s store.Session, eff Effective) string {
+// background tells the agent where a session works.
+func background(s store.Session, eff Effective) string {
 	var b strings.Builder
 	b.WriteString("# BACKGROUND\nYou are an agent working")
 	if len(s.Repos) > 0 {
@@ -756,6 +760,15 @@ func systemPrompt(s store.Session, eff Effective) string {
 			b.WriteString("\n")
 		}
 	}
+	return b.String()
+}
+
+// systemPrompt is what every agent is told on top of its own prompt: where
+// it is working and how to use what the server gives it. The extra
+// instructions from the settings and the project follow.
+func systemPrompt(s store.Session, eff Effective) string {
+	var b strings.Builder
+	b.WriteString(background(s, eff))
 	b.WriteString("\n# GENERAL\n")
 	if len(s.Repos) > 0 {
 		b.WriteString("Commit your work with git as you go; the commit identity is already configured. " +

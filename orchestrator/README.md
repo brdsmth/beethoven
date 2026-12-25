@@ -1,10 +1,17 @@
 # Orchestrator
 
-[Mastra](https://mastra.ai) workflows that chain Beethoven's work together. Mastra decides which pieces of work happen and
-in what order; AI-DLC decides how one piece gets done; Beethoven runs it and handles people. See
-[the design](../docs/aidlc-design.md).
+The [Mastra](https://mastra.ai) side of Beethoven: the agent's definition, its traces, and the workflows that chain work
+together. See [the design](../docs/aidlc-design.md).
 
-Steps only call Beethoven's API. Nothing about agents, sandboxes or approvals belongs here.
+## The agent
+
+`src/mastra/agents/beethoven.ts` defines the agent every session runs: its instructions, model and effort. Edit it and the next
+turn uses it. A model or effort picked in Beethoven wins over the one here.
+
+It is Claude Code, running in the session's sandbox and signed in with what is set in Beethoven, a Claude subscription included.
+Studio's own chat can't run it, because it has no sandbox: start a session in Beethoven, then find it under **Traces**.
+
+Saving a file here restarts `npm run dev`, which ends the turns that are running.
 
 ## Run
 
@@ -26,6 +33,8 @@ Then open Studio at http://127.0.0.1:4111 to start a workflow and follow it.
 It has no sign-in, so it only listens on this computer.
 
 ## Workflows
+
+Steps only call Beethoven's API. Nothing about sandboxes or approvals belongs in them.
 
 **issue**: triage → quick task or AI-DLC work → wait → summary. While people answer and approve in Beethoven the run is
 suspended, for days if need be. Every five seconds the watcher resumes the runs whose session is over.

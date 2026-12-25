@@ -32,6 +32,12 @@ func (c Claude) Command(t Turn) Invocation {
 	if t.System != "" {
 		args = append(args, "--append-system-prompt", t.System)
 	}
+	args = append(args, MCPArgs(t)...)
+	return Invocation{Args: args, Stdin: t.Prompt, Env: map[string]string{"DISABLE_AUTOUPDATER": "1"}}
+}
+
+// MCPArgs are the arguments that connect Claude Code to a turn's tool servers.
+func MCPArgs(t Turn) []string {
 	servers := map[string]any{}
 	for _, s := range t.MCP {
 		switch s.Type {
@@ -52,9 +58,9 @@ func (c Claude) Command(t Turn) Invocation {
 	}
 	if len(servers) > 0 {
 		cfg, _ := json.Marshal(map[string]any{"mcpServers": servers})
-		args = append(args, "--mcp-config", string(cfg))
+		return []string{"--mcp-config", string(cfg)}
 	}
-	return Invocation{Args: args, Stdin: t.Prompt, Env: map[string]string{"DISABLE_AUTOUPDATER": "1"}}
+	return nil
 }
 
 // line is the union of the stream-json message shapes we read.
