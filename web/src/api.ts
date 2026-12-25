@@ -53,6 +53,7 @@ export type Automation = Spec & {
 };
 export type Info = {
   version: string; author: Author; github: boolean; anthropic: boolean; model: string; effort: string; efforts: string[];
+  traces: boolean; // the viewer may open Mastra Studio, at /mastra/
 };
 export type Overrides = {
   model?: string; effort?: string; instructions?: string; image?: string; cpus?: number; memory_mb?: number; capabilities?: string[];

@@ -118,7 +118,7 @@ function useSize() {
 const initials = (a: Account) =>
   (a.name || a.email).split(/[\s@._-]+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('');
 
-export function Sidebar({ current, account }: { current: string; account: Account | null }) {
+export function Sidebar({ current, account, traces }: { current: string; account: Account | null; traces: boolean }) {
   const [tab, setTab] = useState<Tab>('active');
   const [palette, setPalette] = useState(false);
   const [envs, setEnvs] = useState<Environment[]>();
@@ -212,6 +212,7 @@ export function Sidebar({ current, account }: { current: string; account: Accoun
       <div class="side-nav">
         {me?.onboarding && <a href="#/welcome" class={'side-nav-item' + (current === 'welcome' ? ' active' : '')}><Icon name="flag" />Get started</a>}
         {PAGE_LINKS.map(([name, icon]) => page('#/' + name, name, icon))}
+        {traces && <a href="/mastra/traces" target="_blank" rel="noopener" class="side-nav-item"><Icon name="gauge" />Traces</a>}
       </div>
       <div class="side-tabs">
         {([['active', 'Active', active?.length], ['running', 'Running', running?.length], ['archived', 'Archived', undefined]] as const)

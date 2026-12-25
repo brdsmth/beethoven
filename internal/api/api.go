@@ -12,6 +12,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -42,6 +43,9 @@ type Server struct {
 	UI       fs.FS
 	Log      *slog.Logger
 	Version  string
+	// The Mastra server that drives the agent, if any, and what it asks for.
+	Mastra      *url.URL
+	MastraToken string
 
 	flows    flows    // GitHub round trips in progress
 	tries    throttle // failed sign-ins
@@ -56,6 +60,7 @@ type Info struct {
 	Model     string       `json:"model"`     // the global default; "" = the agent's own
 	Effort    string       `json:"effort"`
 	Efforts   []string     `json:"efforts"`
+	Traces    bool         `json:"traces"` // the viewer may open Mastra Studio, at /mastra/
 }
 
 func (s *Server) info(w http.ResponseWriter, r *http.Request) {
@@ -65,7 +70,7 @@ func (s *Server) info(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	reply(w, http.StatusOK, Info{Version: s.Version, Author: eff.Author, GitHub: s.GitHub.Mode(r.Context()) != "",
-		Anthropic: s.anthropicSource(r.Context()) != "", Model: eff.Model, Effort: eff.Effort, Efforts: session.Efforts})
+		Anthropic: s.anthropicSource(r.Context()) != "", Model: eff.Model, Effort: eff.Effort, Efforts: session.Efforts, Traces: s.mayTrace(r)})
 }
 
 func (s *Server) Handler() http.Handler {
@@ -191,6 +196,7 @@ func (s *Server) Handler() http.Handler {
 	}
 	mux.Handle("/mcp", tools.Handler(s.M))
 	mux.HandleFunc("POST "+session.AgentProcessPath, s.M.AgentProcess) // by a turn's own key
+	api(mastraPath+"/", s.mastra)
 	api("/api/", func(w http.ResponseWriter, r *http.Request) { fail(w, http.StatusNotFound, "no such endpoint") })
 	mux.Handle("/", s.static())
 	return mux

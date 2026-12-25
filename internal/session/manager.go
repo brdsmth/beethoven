@@ -93,6 +93,7 @@ type Config struct {
 	Committer   store.Author      // git committer; prompt authors are the commit authors
 	Env         map[string]string // base sandbox environment; secrets override it
 	AgentURL    string            // the Mastra server that defines and drives the agent; empty: Beethoven does
+	AgentToken  string            // what that server asks for
 	AgentWait   time.Duration     // how long a turn waits for that server to come back, as when it restarts
 	CacheDir    string            // where installed capabilities are kept for later sandboxes; empty: nowhere
 }

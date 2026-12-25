@@ -132,7 +132,7 @@ function App({ account }: { account: Account | null }) {
         <button class="icon-btn" aria-label="Menu" onClick={() => setDrawer(!drawer)}>☰</button>
         <a class="brand" href="#/">Beethoven</a>
       </header>
-      <Sidebar current={page === 's' ? arg : page || ''} account={account} />
+      <Sidebar current={page === 's' ? arg : page || ''} account={account} traces={!!info?.traces} />
       <div class="scrim" onClick={() => setDrawer(false)} />
       <main class="main">{view}</main>
       {me?.onboarding?.tour && <Tour />}
