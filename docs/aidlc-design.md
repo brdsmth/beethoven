@@ -40,7 +40,10 @@ the result. Small jobs skip all that and run as **quick tasks**, which are today
 | Stops for people | At questions and every approval gate | Only if the agent asks something |
 | Leaves behind | Requirements, plans, decisions, audit trail, pull request | A pull request |
 
-- The person chooses when starting; Work is preselected. Beethoven never switches paths by itself.
+- The person chooses in New session (built); Work is preselected. The API takes `mode: work | quick`, and work brings the
+  AI-DLC capability with it. It needs a single repository, or none.
+- AI-DLC first proposes a plan and waits for the person to agree it; the session says it needs an answer (built).
+- Beethoven never switches paths by itself.
 - A quick task that grows can be **turned into work**: its conversation becomes the new work's request.
 - Automations start quick tasks unless set to start work. Work they start runs to the first gate and waits.
 
@@ -160,6 +163,7 @@ Tested with AI-DLC 2.12.0 in the playground sandbox:
 - Questions answered and a stage approved with the web buttons; both recorded by AI-DLC as a person's.
 - An approval sent by software was refused and the gate stayed open.
 - A Mastra run waited through questions, two gates and a restart of Mastra, then finished.
+- A person took an express workflow from request to finished in Beethoven.
 - The agent defined in Mastra ran sessions, follow-ups, a stop and an AI-DLC start in the sandbox, on a Claude subscription, with a trace of each turn.
 - With its own files excluded from git, setup leaves 8 files and 392 lines, and its doctor reports no problems.
 - Records carry over to a fresh sandbox, through git or as a plain archive.
@@ -167,7 +171,6 @@ Tested with AI-DLC 2.12.0 in the playground sandbox:
 Not tested yet, and what each could change:
 
 - The Mastra agent on Modal sandboxes; only Docker was tried.
-- A whole workflow to its end; the longest run stopped at its second gate.
 - Triage by a model (no key was set).
 - Building in unit worktrees, which don't contain the excluded `.claude/` (step 3). If builders need it, link it in.
 - Records outside git for a whole workflow: some checks may want them committed (step 3). If so, use a local-only branch.
