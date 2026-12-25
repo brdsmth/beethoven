@@ -76,10 +76,10 @@ type Result struct {
 	Error   string
 	Text    string // final response
 	Session string // conversation id, to resume the next turn
-	CostUSD float64
+	Spend   Spend  // as reported, which may cover earlier turns too
+	Carries bool   // Spend continues the conversation's total rather than starting at this turn
 	Turns   int
 	Usage   Usage
-	Model   string // the model that did most of the work, by cost; "" if unreported
 }
 
 // Usage counts the tokens a turn used.
