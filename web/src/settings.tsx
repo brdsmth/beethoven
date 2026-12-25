@@ -7,6 +7,7 @@ import { CapabilityPicker } from './capabilities';
 import { EnvironmentEdit, Environments } from './environments';
 import { ConnectGitHub } from './github';
 import { MCPServers } from './mcp';
+import { NotificationsPage } from './notify';
 import { AccountPage, AuditPage, PeoplePage } from './people';
 import { NewTeam, TeamPage, TeamsIndex, useMe } from './teams';
 import { SecretsPage } from './secrets';
@@ -14,7 +15,7 @@ import { SlackPage } from './slack';
 import { ConfirmButton, EffortSelect, Group, Head, ModelField, SaveBar, errText, fail, num, str, toast, useLoad } from './util';
 
 const SECTIONS: [string, [string, string][]][] = [
-  ['You', [['account', 'Account'], ['github', 'GitHub']]],
+  ['You', [['account', 'Account'], ['github', 'GitHub'], ['notifications', 'Notifications']]],
   ['Agent', [['general', 'General'], ['credentials', 'Credentials']]],
   ['Workspace', [['people', 'People'], ['teams', 'Teams'], ['environments', 'Projects'], ['secrets', 'Secrets'], ['mcp', 'MCP servers'],
     ['slack', 'Slack'], ['audit', 'Audit log']]],
@@ -29,6 +30,7 @@ export function Settings({ info, route }: { info?: Info; route: string[] }) {
   }, [section]);
   const body = section === 'account' ? <AccountPage />
     : section === 'teams' ? (id === 'new' ? <NewTeam /> : id ? <TeamPage key={id} slug={id} tab={tab} /> : <TeamsIndex />)
+    : section === 'notifications' ? <NotificationsPage />
     : section === 'people' ? <PeoplePage />
     : section === 'audit' ? (me?.admin ? <AuditPage /> : <p class="empty">Only admins see the audit log. Team leads see their team's on its page.</p>)
     : section === 'general' ? <General />

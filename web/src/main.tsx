@@ -12,6 +12,7 @@ import { Insights } from './insights';
 import { InviteAccept } from './invite';
 import { adminNames, useAdmins } from './people';
 import { TeamMark, WORKSPACE, scopeTeam, useMe, useScope, useTeams } from './teams';
+import { useNotifications } from './notify';
 import { signInWithBrowser } from './platform';
 import { NewProject } from './project';
 import { SlackReturn, slackStep } from './slack';
@@ -110,6 +111,7 @@ function App({ account }: { account: Account | null }) {
 
   const [page, arg] = route;
   const me = useMe();
+  useNotifications();
   let view;
   if (githubStep()) view = <GitHubReturn />;
   else if (slackStep()) view = <SlackReturn />;
