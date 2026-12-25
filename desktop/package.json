@@ -1,0 +1,35 @@
+{
+  "name": "beethoven-desktop",
+  "productName": "Beethoven",
+  "version": "0.1.0",
+  "description": "Beethoven's desktop app: a window onto any Beethoven server",
+  "author": "Beethoven",
+  "license": "MIT",
+  "private": true,
+  "main": "out/main.js",
+  "scripts": {
+    "build": "rm -rf out && bun build src/main.ts src/preload.ts src/connect-preload.ts --outdir=out --target=node --format=cjs --external=electron && bun build src/connect.html --outdir=out --minify",
+    "start": "bun run build && electron .",
+    "check": "tsc --noEmit",
+    "test": "bun test src",
+    "pack": "bun run build && electron-builder --dir",
+    "dist": "bun run build && electron-builder"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.3.0",
+    "@types/node": "^24.0.0",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "typescript": "^5.8.0"
+  },
+  "build": {
+    "appId": "com.github.brdsmth.beethoven",
+    "directories": { "output": "dist" },
+    "files": ["out/**"],
+    "npmRebuild": false,
+    "protocols": [{ "name": "Beethoven", "schemes": ["beethoven"] }],
+    "mac": { "category": "public.app-category.developer-tools", "target": ["dmg", "zip"], "identity": "-", "hardenedRuntime": false },
+    "linux": { "category": "Development", "target": ["AppImage"] },
+    "win": { "target": ["nsis"] }
+  }
+}

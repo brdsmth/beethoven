@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="color-scheme" content="light dark" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'" />
+  <title>Beethoven</title>
+  <link rel="stylesheet" href="./connect.css" />
+</head>
+<body>
+  <main>
+    <h1>Connect to Beethoven</h1>
+    <p class="muted">Choose the server your agents run on.</p>
+    <p id="error" role="alert" hidden></p>
+    <ul id="servers"></ul>
+    <form id="add">
+      <label for="address">Another server's address</label>
+      <div class="line">
+        <input id="address" placeholder="beethoven.example.com" autocomplete="off" autocapitalize="off" spellcheck="false" required />
+        <button>Connect</button>
+      </div>
+    </form>
+  </main>
+  <script type="module" src="./connect.ts"></script>
+</body>
+</html>
