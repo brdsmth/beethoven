@@ -93,9 +93,10 @@ export function Toasts() {
   return <div class="toasts" role="status">{list.map(t => <div key={t.id} class={'toast' + (t.bad ? ' bad' : '')}>{t.text}</div>)}</div>;
 }
 
-const tone: Record<string, string> = { running: 'blue', done: 'green', failed: 'red' };
-export const Dot = ({ status }: { status: string }) => <span class={`dot ${tone[status] || 'gray'}`} title={status} />;
-export const Chip = ({ status }: { status: string }) => <span class={`chip ${tone[status] || 'gray'}`}>{status}</span>;
+const tone: Record<string, string> = { running: 'blue', done: 'green', failed: 'red', needs_answer: 'amber', needs_approval: 'amber' };
+const words: Record<string, string> = { needs_answer: 'needs answer', needs_approval: 'needs approval' };
+export const Dot = ({ status }: { status: string }) => <span class={`dot ${tone[status] || 'gray'}`} title={words[status] ?? status} />;
+export const Chip = ({ status }: { status: string }) => <span class={`chip ${tone[status] || 'gray'}`}>{words[status] ?? status}</span>;
 export const Spinner = () => <span class="spin" aria-label="working" />;
 
 /** Loads JSON from path (none while it is false); reload refetches. */

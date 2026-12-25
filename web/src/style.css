@@ -117,6 +117,7 @@ input[readonly] { background: var(--code); color: var(--muted); }
 .dot { display: inline-block; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--gray); }
 .dot.blue { background: var(--blue); animation: pulse 1.6s ease-in-out infinite; }
 .dot.green { background: var(--green); }
+.dot.amber { background: var(--amber); }
 .dot.red { background: var(--red); }
 .chip { display: inline-block; font-size: 11px; line-height: 18px; padding: 0 7px; border-radius: 999px; background: var(--gray-bg); color: var(--muted); }
 .chip.blue { background: var(--blue-bg); color: var(--blue); }
@@ -1084,3 +1085,23 @@ body.resizing iframe { pointer-events: none; }
 details.relayed summary { cursor: pointer; }
 details.relayed summary .dim { margin-left: 6px; font-size: var(--fs-small); }
 details.relayed .pre { margin-top: 6px; }
+
+/* AI-DLC work */
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.stages { list-style: none; display: flex; gap: 4px 18px; flex-wrap: wrap; margin: 0; padding: 8px 20px; border-bottom: 1px solid var(--border); font-size: var(--fs-small); color: var(--dim); }
+.stage { position: relative; display: inline-flex; align-items: center; gap: 6px; }
+.stage-mark { width: 13px; height: 13px; border-radius: 50%; border: 1.5px solid var(--border-strong); font-size: 9px; line-height: 10px; text-align: center; }
+.stage.done { color: var(--muted); }
+.stage.done .stage-mark { background: var(--green); border-color: var(--green); color: var(--panel); }
+.stage.current, .stage.revising, .stage.approval { color: var(--text); font-weight: 600; }
+.stage.current .stage-mark, .stage.revising .stage-mark { border-color: var(--blue); background: var(--blue-bg); }
+.stage.approval .stage-mark { border-color: var(--amber); background: var(--amber-bg); }
+.stage.skipped { text-decoration: line-through; }
+.ask { margin-bottom: 8px; padding: 12px 14px; border: 1px solid var(--amber); border-radius: 10px; background: var(--panel); display: grid; gap: 10px; }
+.ask-list { max-height: 42vh; overflow-y: auto; display: grid; gap: 14px; }
+.ask fieldset { border: 0; margin: 0; padding: 0; min-width: 0; display: grid; gap: 5px; }
+.ask legend { font-weight: 600; padding: 0; margin-bottom: 2px; }
+.ask legend .tag { margin-left: 8px; font-weight: 400; }
+.ask fieldset p { margin: 0; }
+.ask fieldset label { display: flex; gap: 8px; align-items: baseline; cursor: pointer; }
+.ask-docs, .ask-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }

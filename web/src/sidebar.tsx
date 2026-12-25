@@ -244,6 +244,8 @@ export function Sidebar({ current, account }: { current: string; account: Accoun
                       <span class="item-meta">
                         {s.automation_id && <span class="auto" title="Started by an automation"><Icon name="bolt" size={11} />Auto</span>}
                         {s.status === 'running' && <span>Running</span>}
+                        {s.status === 'needs_answer' && <span class="warn">Needs answer</span>}
+                        {s.status === 'needs_approval' && <span class="warn">Needs approval</span>}
                         {s.status === 'failed' && <span class="err">Failed</span>}
                         {pr !== undefined && s.status !== 'running' && <span class="ok">{pr ? `PR #${pr}` : 'PR'}</span>}
                         {scope === 'all' && s.team_id && <TeamMark team={teamOf(s.team_id)} size={11} />}

@@ -12,6 +12,7 @@ import { TeamLabel, VisibilityBadge, useTeamIndex } from './teams';
 import { Icon, useDismiss } from './components';
 import { Feed, openTerminal, type Term } from './terminal';
 import { ShownCard, Viewer, ViewerContext, type Shown } from './viewer';
+import { StageTracker, WorkRequest } from './work';
 import { Chip, Dot, MODELS, Spinner, ago, dur, effortLevels, fail, modEnter, money, title, useLoad, useTick } from './util';
 
 type End = { id: string; status: string; error?: string; cost_usd: number; duration_ms?: number };
@@ -175,6 +176,7 @@ export function SessionView({ id }: { id: string }) {
         <div class="session">
           <Header s={s} kids={kids} stats={<Stats m={m} prs={prs} />} caps={m.caps} changed={x => { m.session = x; rerender(0); }} extra={buttons}
             version={Object.keys(m.prompts).length + m.threadNotes + (s.repos.filter(r => r.pr_url).length)} />
+          {s.work && <StageTracker work={s.work} />}
           <div class="timeline" ref={scroller} onScroll={() => {
             const el = scroller.current!;
             stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
@@ -588,6 +590,7 @@ function Composer({ m, s, prs }: { m: Model; s: Session; prs: PullRequest[] }) {
   return (
     <form class={'composer' + (f.over ? ' dropping' : '')} onSubmit={e => { e.preventDefault(); send(); }}>
       <div class="col">
+        <WorkRequest s={s} files={m.files} />
         <Status m={m} s={s} prs={prs} />
         {queued.length > 0 && (
           <div class="queue">
@@ -721,6 +724,7 @@ function Status({ m, s, prs }: { m: Model; s: Session; prs: PullRequest[] }) {
       </div>
     );
   }
+  if (s.status === 'needs_answer' || s.status === 'needs_approval') return null; // the request above says so
   const end = [...m.blocks].reverse().map(b => ('items' in b ? m.ends[b.id] : undefined)).find(Boolean);
   if (!end) return null;
   const links = s.repos.filter(r => r.pr_url).map(r => {
