@@ -24,6 +24,7 @@ export const beethovenAgent = new ClaudeSDKAgent({
     includePartialMessages: true, // text appears in Beethoven as it is written
     permissionMode: 'bypassPermissions', // the sandbox is what contains it
     allowDangerouslySkipPermissions: true,
+    pathToClaudeCodeExecutable: 'claude', // the sandbox's own; the SDK's copy isn't needed here
     // Only Beethoven has a sandbox to run it in. Without this, a chat in
     // Studio would run it unconfined on the computer Mastra runs on.
     spawnClaudeCodeProcess: () => {
