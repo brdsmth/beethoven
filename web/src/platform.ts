@@ -20,6 +20,9 @@ export function leaveFor(url: string) {
 /** Whether steps that take a trip to another site must start in the person's browser. */
 export const leavesForBrowser = !!app;
 
+/** Whether to offer the desktop app: not to someone already in it. */
+export const offersDownload = !app;
+
 /** Brings Beethoven forward, from a notification. */
 export function show() {
   window.focus();

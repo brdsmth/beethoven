@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { api, get, onGlobal, type Account, type Environment, type Session } from './api';
 import { TeamMark, TeamSwitcher, scopeTeam, useMe, useScope, useTeams } from './teams';
 import { Icon, useDismiss } from './components';
+import { offersDownload } from './platform';
 import { Dot, ago, fail, go, readPref, useTick, writePref } from './util';
 
 // The sidebar: who it's for and how to search, the pages, then the
@@ -342,6 +343,7 @@ function AccountMenu({ account, current }: { account: Account; current: string }
       {open && (
         <div class="menu up" role="menu">
           <a class="menu-item" role="menuitem" href="#/settings/account">Your account</a>
+          {offersDownload && <a class="menu-item" role="menuitem" href="#/settings/desktop">Get the desktop app</a>}
           <button type="button" class="menu-item" role="menuitem"
             onClick={() => api('POST', '/api/auth/logout').then(() => location.reload(), fail)}>Sign out</button>
         </div>
@@ -355,6 +357,7 @@ type Hit = { key: string; group: string; label: string; hint?: string; path: str
 const PAGES: [string, string, string][] = [
   ['New session', '/', 'plus'], ['Automations', '/automations', 'bolt'], ['Insights', '/insights', 'chart'],
   ['Settings', '/settings', 'gear'], ['New project', '/projects/new', 'project'], ['Your account', '/settings/account', 'person'],
+  ...(offersDownload ? [['Get the desktop app', '/settings/desktop', 'gear'] as [string, string, string]] : []),
 ];
 
 /** ⌘K: jump to a session, a project or a page by typing part of its name. */
