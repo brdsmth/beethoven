@@ -421,6 +421,10 @@ the same, and deploying the server updates both. What the app adds is native: si
 browser, notifications while its window is closed (on a Mac), links that open in your browser, and a **Server**
 menu to move between servers. It doesn't start a server; run `beethoven serve` for one on this computer.
 
+Download it from **Settings › Desktop app** in the web UI, which offers the newest release on GitHub (Macs
+only, so far). It isn't notarized by Apple yet, so macOS stops it the first time: allow it under **System
+Settings › Privacy & Security**. Or build it:
+
 ```sh
 cd desktop
 bun install
@@ -429,8 +433,14 @@ bun run pack     # the app, in desktop/dist
 ```
 
 Product features go in `web/`, never in `desktop/`. What differs between the two is in `web/src/platform.ts`,
-and what the app offers the UI in `web/src/bridge.ts`. Builds aren't signed or notarized yet, so a copy
-downloaded to another Mac is blocked by Gatekeeper.
+and what the app offers the UI in `web/src/bridge.ts`.
+
+To publish a version, set it in `desktop/package.json`, then push a tag that matches; GitHub Actions builds
+the installers and publishes the release:
+
+```sh
+git tag desktop-v0.1.0 && git push origin desktop-v0.1.0
+```
 
 ### Repository hooks
 
