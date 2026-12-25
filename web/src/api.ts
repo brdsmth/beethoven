@@ -10,9 +10,20 @@ export type Session = {
   visibility: Visibility;
   /** People it's shared with by name, who may read it. */
   shared_with?: string[];
-  status: 'idle' | 'running' | 'done' | 'failed' | 'stopped';
+  status: 'idle' | 'running' | 'done' | 'failed' | 'stopped' | 'needs_answer' | 'needs_approval';
+  work?: Work;
   sandbox: 'none' | 'starting' | 'ready' | 'stopped' | 'failed';
   cost_usd: number; archived: boolean; created_at: string; updated_at: string;
+};
+/** The AI-DLC work a session is doing, as of its last turn. */
+export type Work = {
+  id: string; title: string; workflow: string; phase: string; stage: string; complete: boolean;
+  stages: { id: string; phase: string; state: 'todo' | 'current' | 'approval' | 'revising' | 'done' | 'skipped' }[];
+  request?: {
+    kind: 'questions' | 'approval' | 'reply'; stage: string;
+    questions?: { id: string; title: string; role?: string; text: string; options: string[] }[];
+    documents?: { path: string; sum: string }[];
+  };
 };
 export type Prompt = {
   id: string; session_id: string; content: string; model?: string; effort?: string; author: Author; source: string;
