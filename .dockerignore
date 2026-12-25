@@ -3,6 +3,7 @@
 bin
 web/node_modules
 web/dist
+desktop
 .gstack
 *.md
 !README.md

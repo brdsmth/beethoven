@@ -1,4 +1,4 @@
-.PHONY: all web build test test-short fake-image clean
+.PHONY: all web build desktop test test-short fake-image clean
 
 all: build
 
@@ -7,6 +7,9 @@ web:
 
 build: web
 	go build -o bin/beethoven ./cmd/beethoven
+
+desktop:
+	cd desktop && bun install --frozen-lockfile && bun run check && bun run test && bun run pack
 
 test:
 	go test -race ./...
@@ -20,5 +23,5 @@ fake-image:
 	docker build -t beethoven-fake:latest internal/session/testdata/fakeagent
 
 clean:
-	rm -rf bin web/node_modules
+	rm -rf bin web/node_modules desktop/node_modules desktop/out desktop/dist
 	find web/dist -mindepth 1 ! -name .gitkeep -delete
