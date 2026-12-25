@@ -74,6 +74,7 @@ Server environment:
   BEETHOVEN_TURN_TIMEOUT  limit for one prompt (2h)
   BEETHOVEN_MODEL         initial default model (then: Settings)
   BEETHOVEN_AGENT_URL     Mastra server that defines the agent (see orchestrator/)
+  BEETHOVEN_AGENT_TOKEN   its ORCHESTRATOR_TOKEN, if it has one
   BEETHOVEN_GITHUB_APP    a preconfigured GitHub App: credentials JSON, or a file holding it
   BEETHOVEN_SLACK_APP     a preconfigured Slack app: credentials JSON, or a file holding it
   BEETHOVEN_GITHUB_WEBHOOK_SECRET
@@ -184,6 +185,12 @@ func serve(args []string) error {
 			passEnv[k] = v
 		}
 	}
+	agentURL, mastra := os.Getenv("BEETHOVEN_AGENT_URL"), (*url.URL)(nil)
+	if agentURL != "" {
+		if mastra, err = url.Parse(agentURL); err != nil || mastra.Host == "" {
+			return fmt.Errorf("BEETHOVEN_AGENT_URL: %q is not a URL", agentURL)
+		}
+	}
 	tokenKey := sha256.Sum256(append([]byte("beethoven tool tokens:"), key...))
 	m := session.New(session.Config{
 		Image:       image,
@@ -194,7 +201,8 @@ func serve(args []string) error {
 		TokenKey:    tokenKey[:],
 		Committer:   store.Author{Name: "Beethoven", Email: "beethoven@localhost"},
 		Env:         passEnv,
-		AgentURL:    os.Getenv("BEETHOVEN_AGENT_URL"),
+		AgentURL:    agentURL,
+		AgentToken:  os.Getenv("BEETHOVEN_AGENT_TOKEN"),
 		CacheDir:    filepath.Join(*dataDir, "cache", "capabilities"),
 	}, db, box, agent.Claude{}, gh, log)
 	auto := automation.New(m, log)
@@ -233,6 +241,9 @@ func serve(args []string) error {
 	if u, err := url.Parse(public); err == nil && u.Hostname() != "" {
 		hosts = append(hosts, u.Hostname())
 	}
+	if d := os.Getenv("RAILWAY_PRIVATE_DOMAIN"); d != "" { // for Mastra, beside it
+		hosts = append(hosts, d)
+	}
 	signIn := reachable(*addr, hosts)
 	if has, err := db.HasAccounts(ctx); err == nil && signIn && !has {
 		where := public
@@ -244,6 +255,7 @@ func serve(args []string) error {
 	srv := &http.Server{Addr: *addr, Handler: (&api.Server{
 		M: m, Auto: auto, Relay: rel, GitHub: gh, Slack: sl, SlackBot: bot, SignIn: signIn, Token: os.Getenv("BEETHOVEN_TOKEN"),
 		Hosts: hosts, UI: web.FS(), Log: log, Version: version,
+		Mastra: mastra, MastraToken: os.Getenv("BEETHOVEN_AGENT_TOKEN"),
 	}).Handler(), ReadHeaderTimeout: 10 * time.Second}
 
 	errc := make(chan error, 1)
@@ -339,7 +351,7 @@ func sandboxes(ctx context.Context, log *slog.Logger, image, port, public string
 // Railway assigns in $PORT.
 func defaultAddr() string {
 	if port := os.Getenv("PORT"); port != "" {
-		return "0.0.0.0:" + port
+		return ":" + port // IPv6 too, which private networks may use
 	}
 	return "127.0.0.1:7070"
 }

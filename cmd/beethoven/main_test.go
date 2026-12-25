@@ -30,7 +30,7 @@ func TestPlatformDefaults(t *testing.T) {
 	}
 	t.Setenv("PORT", "8080")
 	t.Setenv("RAILWAY_PUBLIC_DOMAIN", "beethoven-production.up.railway.app")
-	if a, u := defaultAddr(), publicURL(); a != "0.0.0.0:8080" || u != "https://beethoven-production.up.railway.app" {
+	if a, u := defaultAddr(), publicURL(); a != ":8080" || u != "https://beethoven-production.up.railway.app" {
 		t.Errorf("on Railway: %q, %q", a, u)
 	}
 	t.Setenv("BEETHOVEN_URL", "https://agents.example.com/")

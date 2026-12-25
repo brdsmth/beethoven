@@ -10,12 +10,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"os"
 	"strconv"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 
 	"github.com/brdsmth/beethoven/internal/agent"
@@ -124,12 +124,16 @@ func (m *Manager) askMastra(ctx context.Context, in agentRequest) error {
 			return err
 		}
 		req.Header.Set("Content-Type", "application/json")
+		if m.cfg.AgentToken != "" {
+			req.Header.Set("Authorization", "Bearer "+m.cfg.AgentToken)
+		}
 		res, err = http.DefaultClient.Do(req)
 		if err == nil {
 			break
 		}
-		// Refused: it isn't there, so it can't have started anything.
-		if !errors.Is(err, syscall.ECONNREFUSED) || time.Now().After(deadline) {
+		// Not connected: it can't have started anything.
+		var op *net.OpError
+		if !errors.As(err, &op) || op.Op != "dial" || time.Now().After(deadline) {
 			return err
 		}
 		select {

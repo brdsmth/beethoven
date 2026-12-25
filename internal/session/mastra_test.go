@@ -31,6 +31,9 @@ func mastra(t *testing.T, run func(w http.ResponseWriter, in turnRequest, start 
 	beethoven := httptest.NewServer(mux)
 	t.Cleanup(beethoven.Close)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer sesame" {
+			t.Errorf("authorization = %q", r.Header.Get("Authorization"))
+		}
 		var in turnRequest
 		json.NewDecoder(r.Body).Decode(&in)
 		got = append(got, in)
@@ -49,7 +52,9 @@ func mastra(t *testing.T, run func(w http.ResponseWriter, in turnRequest, start 
 		})
 	}))
 	t.Cleanup(srv.Close)
-	env = fake.NewEnv(t, func(c *session.Config) { c.AgentURL, c.AgentWait = srv.URL, 50*time.Millisecond })
+	env = fake.NewEnv(t, func(c *session.Config) {
+		c.AgentURL, c.AgentToken, c.AgentWait = srv.URL, "sesame", 50*time.Millisecond
+	})
 	return env, &got
 }
 
