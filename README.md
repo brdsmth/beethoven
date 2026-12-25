@@ -253,7 +253,9 @@ in the sandbox with its environment — offered globally, per environment or per
 the agent how to use it: `expo` (mobile apps with Expo and React Native; checks with TypeScript,
 Jest and Metro bundles, native builds and phone previews through EAS with an `EXPO_TOKEN` secret),
 `android` (JDK 17 and the Android SDK, for local Gradle builds), `go`, `rust`, `bun` and `python`
-(uv). Nobody has to pick them:
+(uv). `ai-dlc` (experimental) installs
+AWS's [AI-DLC](https://github.com/awslabs/aidlc-workflows) workflows and commits their files to the
+project; `scripts/aidlc-playground.sh` runs a separate server on port 7171 for trying it. Nobody has to pick them:
 
 - The image is a lean base with Node 24 and Python 3.
 - A sandbox installs the capabilities its repositories look like they need (`go.mod` brings Go,

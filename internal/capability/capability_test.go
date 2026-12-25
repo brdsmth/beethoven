@@ -13,7 +13,7 @@ func TestCatalogIsValid(t *testing.T) {
 	if err := Check(); err != nil {
 		t.Fatal(err)
 	}
-	for _, id := range []string{"expo", "android", "go", "bun", "rust", "python"} {
+	for _, id := range []string{"expo", "android", "go", "bun", "rust", "python", "ai-dlc"} {
 		if _, ok := Get(id); !ok {
 			t.Errorf("the catalog lacks %s", id)
 		}
