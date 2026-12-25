@@ -2,10 +2,13 @@ import { mkdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { Mastra } from '@mastra/core/mastra';
+import { MastraCompositeStore } from '@mastra/core/storage';
+import { MastraEditor } from '@mastra/editor';
 import { LibSQLStore } from '@mastra/libsql';
 import { MastraStorageExporter, Observability, SensitiveDataFilter } from '@mastra/observability';
 import { beethovenAgent } from './agents/beethoven.ts';
 import { requireToken } from './token.ts';
+import { openTraces } from './traces.ts';
 import { turnsRoute } from './turns.ts';
 import { watch } from './watcher.ts';
 import { issueWorkflow } from './workflows/issue.ts';
@@ -19,9 +22,15 @@ process.env.MASTRA_AUTO_DETECT_URL ??= 'true'; // Studio calls the address it wa
 export const mastra = new Mastra({
   agents: { beethovenAgent },
   workflows: { issueWorkflow },
-  storage: new LibSQLStore({ id: 'orchestrator', url: `file:${join(dir, 'mastra.db')}` }),
+  editor: new MastraEditor(), // the agent's instructions can be edited in Studio
+  // Paused runs are in LibSQL. Traces, logs and metrics are in DuckDB, because LibSQL only keeps traces.
+  storage: new MastraCompositeStore({
+    id: 'storage',
+    default: new LibSQLStore({ id: 'orchestrator', url: `file:${join(dir, 'mastra.db')}` }),
+    domains: { observability: await openTraces(join(dir, 'observability.duckdb')) },
+  }),
   observability: new Observability({
-    configs: { local: { serviceName: 'beethoven', exporters: [new MastraStorageExporter()], spanOutputProcessors: [new SensitiveDataFilter()] } },
+    configs: { local: { serviceName: 'beethoven', exporters: [new MastraStorageExporter()], spanOutputProcessors: [new SensitiveDataFilter()], logging: { level: 'info' } } },
   }),
   // Its API starts work and its traces are private. With a token everything
   // but /health needs it, and other computers may connect; without one only
