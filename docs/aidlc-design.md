@@ -1,10 +1,24 @@
 # Beethoven around AI-DLC
 
-Status: proposed, 2026-12-25. Built on the `aidlc-playground` branch; `main` is unaffected until we switch.
+Status: in progress, 2026-12-25. Requests, statuses and a first Mastra workflow are built. Built on the `aidlc-playground` branch; `main` is unaffected until we switch.
 
 Beethoven organises **work** that moves through stages, instead of chat sessions. AI-DLC decides what
 happens next. Beethoven runs it, shows where it is, collects people's answers and approvals, and ships
 the result. Small jobs skip all that and run as **quick tasks**, which are today's sessions.
+
+## Three layers
+
+| Layer | Decides | Built with |
+|---|---|---|
+| Orchestration | Which pieces of work happen, in what order | Mastra workflows in `orchestrator/` |
+| Method | How one piece of work gets done | AI-DLC |
+| Host | Where it runs, who is involved, what is kept | Beethoven |
+
+- Mastra talks to Beethoven only through its API, and a workflow step does little more than one call. Beethoven works without it.
+- AI-DLC's stages are never copied into Mastra workflows: two trackers of the same gates could disagree.
+- Software marks its prompts `source: "workflow"`. AI-DLC then refuses them as answers or approvals. This is a label, not
+  a lock: whoever holds a person's API token can leave it out. Service tokens that can only be software come before any hosted use.
+- Beethoven gets no new "when this finishes, start that" logic. Its automations stay for one event starting one job.
 
 ## The two paths
 
@@ -49,7 +63,7 @@ in the same lists with a small mark.
 | Status | When |
 |---|---|
 | `running` | A prompt is running or queued |
-| `needs_answer` | The turn ended with open questions |
+| `needs_answer` | The turn ended with open questions, or AI-DLC stopped without saying why |
 | `needs_approval` | The current stage is `[?]` in AI-DLC's state file |
 | `done`, `failed`, `stopped` | As today; work is `done` only when its workflow completes |
 
@@ -101,8 +115,8 @@ A repository that already has its own AI-DLC setup keeps using it, committed as 
 
 ## Parallel building
 
-When a plan has several independent units, each gets a child session in its own sandbox and branch, and the
-parent merges them. This comes last: until then AI-DLC builds units with subagents in one sandbox.
+When a plan has several independent units, a Mastra workflow starts a session for each, in its own sandbox and branch,
+and waits for all of them. How their branches are merged is still to be designed. This comes last: until then AI-DLC builds units with subagents in one sandbox.
 
 ## Changes elsewhere
 
@@ -114,12 +128,15 @@ parent merges them. This comes last: until then AI-DLC builds units with subagen
 
 ## Build order
 
-1. **Requests and status.** Read AI-DLC's files, add `requests`, the new statuses, question forms, approval buttons and
+1. **Requests and status (built).** Read AI-DLC's files, the new statuses, question forms, approval buttons and
    the stage tracker, on today's sessions. *Done when* a Standard workflow can be finished without typing a number in chat.
-2. **Storage.** Exclude AI-DLC's files, save and restore records and rules. *Done when* deleting a sandbox mid-work loses nothing
+   What is asked is kept on the session (`work`); a `requests` table with who answered and when comes with step 4.
+2. **First Mastra workflow (built).** Issue → triage → quick task or work → summary, started by hand. *Still to do*: start it from
+   a GitHub issue, post the summary to Slack.
+3. **Storage.** Exclude AI-DLC's files, save and restore records and rules. *Done when* deleting a sandbox mid-work loses nothing
    but uncommitted code, and the PR holds only the change.
-3. **Work first.** `works`, the new home, the workflow picker, turning a quick task into work, Slack buttons, automations, Insights.
-4. **Parallel units.**
+4. **Work first.** `works`, the new home, the workflow picker, turning a quick task into work, Slack buttons, automations, Insights.
+5. **Parallel units**, on Mastra.
 
 Each step is usable alone.
 
@@ -129,13 +146,17 @@ Tested with AI-DLC 2.12.0 in the playground sandbox:
 
 - `/aidlc` runs headless, stops at questions and at a gate, and resumes on the next prompt.
 - Answers sent through Beethoven are recorded as a person's (`HUMAN_TURN`, `QUESTION_ANSWERED`).
+- Questions answered and a stage approved with the web buttons; both recorded by AI-DLC as a person's.
+- An approval sent by software was refused and the gate stayed open.
+- A Mastra run waited through questions, two gates and a restart of Mastra, then finished.
 - With its own files excluded from git, setup leaves 8 files and 392 lines, and its doctor reports no problems.
 - Records carry over to a fresh sandbox, through git or as a plain archive.
 
 Not tested yet, and what each could change:
 
-- Approving a gate through Beethoven (step 1).
-- Building in unit worktrees, which don't contain the excluded `.claude/` (step 2). If builders need it, link it in.
-- Records outside git for a whole workflow: some checks may want them committed (step 2). If so, use a local-only branch.
-- Several repositories: AI-DLC expects its records beside them in `/workspace` (step 2).
-- Our own Standard scope (step 1). `express` is the fallback.
+- A whole workflow to its end; the longest run stopped at its second gate.
+- Triage by a model (no key was set).
+- Building in unit worktrees, which don't contain the excluded `.claude/` (step 3). If builders need it, link it in.
+- Records outside git for a whole workflow: some checks may want them committed (step 3). If so, use a local-only branch.
+- Several repositories: AI-DLC expects its records beside them in `/workspace` (step 3).
+- Our own Standard scope (step 4). `express` is the fallback.
