@@ -435,13 +435,21 @@ each automation shows how its recent runs went. Pull requests are tracked by pol
 ten minutes until they are merged or closed. Sessions are archived, never deleted, so the numbers
 keep their history.
 
+### Tabs
+
+The toolbar along the top holds tabs, in the browser and the desktop app alike. Each has its own back and
+forward, and keeps what you've typed but not sent until it's closed or the page reloads. ⌘/Ctrl-click or
+middle-click a link to open it in a new tab, drag tabs to reorder them, and middle-click one to close it. A
+blue dot marks a session that changed while you were elsewhere. The desktop app remembers its tabs when it
+quits; in a browser they last as long as the browser's own tab.
+
 ### Desktop app
 
 `desktop/` is a small Electron app that shows a Beethoven server in a window of its own: the one on this
 computer, or any other by its address. The server serves the whole UI, so the app and the browser are always
 the same, and deploying the server updates both. What the app adds is native: signing in through your
-browser, notifications while its window is closed (on a Mac), links that open in your browser, and a **Server**
-menu to move between servers. It doesn't start a server; run `beethoven serve` for one on this computer.
+browser, notifications while its window is closed (on a Mac), links that open in your browser, menu shortcuts
+for tabs (⌘T, ⌘W, Ctrl+Tab), and a **Server** menu to move between servers. The UI's toolbar is its title bar. It doesn't start a server; run `beethoven serve` for one on this computer.
 
 Download it from **Settings › Desktop app** in the web UI, which offers the newest release on GitHub (Macs
 only, so far). It isn't notarized by Apple yet, so macOS stops it the first time: allow it under **System
@@ -530,8 +538,8 @@ bot downloads shared files with its token from Slack's own hosts only. Attached 
 HTML and SVG included, downloads, so a file can't run script as the person viewing it.
 
 The desktop app treats a server's pages like a website's: sandboxed, kept on their own server, with storage
-separate from other servers', and a bridge of three calls (sign in, open an address in the browser, show the
-window), none of which can touch the computer. It signs in through the browser with a single-use code, valid
+separate from other servers', and a small bridge (sign in, open an address in the browser, show or close the
+window, hear the menu's tab commands), none of which can touch the computer. It signs in through the browser with a single-use code, valid
 for two minutes, that only works with a secret the app never sent.
 
 ## API
