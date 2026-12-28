@@ -1,5 +1,5 @@
 import {
-  BrowserWindow, Menu, app, dialog, ipcMain, net, session, shell,
+  BrowserWindow, Menu, app, dialog, ipcMain, nativeTheme, net, session, shell,
   type IpcMainInvokeEvent, type MenuItemConstructorOptions, type WebContents,
 } from 'electron';
 import { join } from 'node:path';
@@ -28,11 +28,25 @@ let quitting = false;
 
 // ------------------------------------------------------------------ windows
 
+// The server's UI draws the title bar: its toolbar. The system draws only
+// the window's buttons over it, and tells the page where they are.
+const BAR = 40; // --bar in web/src/style.css
+const barColors = () => (nativeTheme.shouldUseDarkColors ? { color: '#18181b', symbolColor: '#a0a0ab' } : { color: '#f6f6f8', symbolColor: '#62626e' }); // its --side and --muted
+if (!MAC) nativeTheme.on('updated', () => win?.setTitleBarOverlay({ ...barColors(), height: BAR }));
+
+/** Room to drag the window by, on pages that don't draw a title bar: the
+ * one for choosing a server, and those of servers older than the toolbar. */
+const PLAIN_BAR = `
+  html:not([data-titlebar])::before { content: ""; position: fixed; inset: 0 0 auto; height: ${BAR}px; z-index: 1; -webkit-app-region: drag; }
+  html:not([data-titlebar]) body { padding-top: ${BAR}px; }
+  html:not([data-titlebar]) .app { height: calc(100dvh - ${BAR}px); }`;
+
 function createWindow(preload: string, part?: string) {
   const old = win;
   const w = new BrowserWindow({
     width: 1280, height: 820, ...(old && !old.isDestroyed() ? old.getNormalBounds() : config.read().bounds), minWidth: 420, minHeight: 400,
-    title: 'Beethoven', show: false,
+    title: 'Beethoven', show: false, backgroundColor: barColors().color,
+    titleBarStyle: 'hidden', titleBarOverlay: { ...(MAC ? {} : barColors()), height: BAR }, trafficLightPosition: { x: 14, y: 13 },
     webPreferences: { preload: join(OUT, preload), partition: part, sandbox: true, contextIsolation: true, nodeIntegration: false },
   });
   w.once('ready-to-show', () => w.show());
@@ -44,6 +58,7 @@ function createWindow(preload: string, part?: string) {
     }
   });
   w.on('closed', () => { if (win === w) win = undefined; });
+  w.webContents.on('dom-ready', () => { w.webContents.insertCSS(PLAIN_BAR).catch(() => {}); });
   contextMenu(w.webContents);
   win = w;
   old?.destroy();
@@ -161,6 +176,7 @@ answer('sign-in', fromServer, () => {
 });
 answer('open-in-browser', fromServer, openInBrowser);
 answer('show', fromServer, show);
+answer('close-window', fromServer, () => win?.close()); // window.close() in the page would end it, not hide it
 
 answer('connect:state', fromConnect, () => ({
   servers: [LOCAL, ...config.read().servers].map(origin => ({ origin, name: serverName(origin) })), error: problem,
@@ -215,6 +231,15 @@ function drawMenu() {
   const page = (label: string, accelerator: string, hash: string): MenuItemConstructorOptions => ({
     label, accelerator, enabled: !!server, click: () => { if (server) { show(); win?.loadURL(`${server}/#${hash}`); } },
   });
+  const command = (label: string, accelerator: string, name: string): MenuItemConstructorOptions => ({
+    label, accelerator, enabled: !!server, click: () => { show(); win?.webContents.send('command', name); },
+  });
+  const closeTab: MenuItemConstructorOptions = {
+    label: 'Close Tab', accelerator: 'CmdOrCtrl+W', click: (_item, focused) => {
+      if (focused === win && server) win?.webContents.send('command', 'close-tab');
+      else focused?.close(); // a file's window, or the one for choosing a server
+    },
+  };
   const settings = page('Settings…', 'CmdOrCtrl+,', '/settings');
   const { servers } = config.read();
   Menu.setApplicationMenu(Menu.buildFromTemplate([
@@ -223,12 +248,18 @@ function drawMenu() {
       { role: 'hide' }, { role: 'hideOthers' }, { role: 'unhide' }, { type: 'separator' }, { role: 'quit' },
     ] } satisfies MenuItemConstructorOptions] : []),
     { label: 'File', submenu: [
+      command('New Tab', 'CmdOrCtrl+T', 'new-tab'),
       page('New Session', 'CmdOrCtrl+N', '/'),
       { label: 'Open in Browser', enabled: !!server, click: () => { if (server) openInBrowser(win?.webContents.getURL() || server); } },
-      { type: 'separator' }, ...(MAC ? [] : [settings]), { role: MAC ? 'close' : 'quit' },
+      { type: 'separator' }, ...(MAC ? [] : [settings]), closeTab,
+      { role: 'close', label: 'Close Window', accelerator: 'CmdOrCtrl+Shift+W' }, ...(MAC ? [] : [{ role: 'quit' } satisfies MenuItemConstructorOptions]),
     ] },
     { role: 'editMenu' },
     { role: 'viewMenu' },
+    { label: 'Go', submenu: [
+      command('Back', MAC ? 'Cmd+[' : 'Alt+Left', 'back'), command('Forward', MAC ? 'Cmd+]' : 'Alt+Right', 'forward'), { type: 'separator' },
+      command('Next Tab', 'Ctrl+Tab', 'next-tab'), command('Previous Tab', 'Ctrl+Shift+Tab', 'previous-tab'),
+    ] },
     { label: 'Server', submenu: [
       ...[LOCAL, ...servers].map((origin): MenuItemConstructorOptions => ({
         label: serverName(origin), type: 'radio', checked: origin === server, click: () => { if (origin === server) show(); else open(origin); },
@@ -236,7 +267,7 @@ function drawMenu() {
       { type: 'separator' },
       { label: 'Add or Remove Servers…', click: () => { choose(); } },
     ] },
-    { role: 'windowMenu' },
+    MAC ? { role: 'windowMenu' } : { label: 'Window', submenu: [{ role: 'minimize' }] }, // the usual one takes Ctrl+W
   ]));
 }
 
