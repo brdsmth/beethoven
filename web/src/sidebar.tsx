@@ -4,7 +4,8 @@ import { api, get, onGlobal, type Account, type Environment, type Session } from
 import { TeamMark, TeamSwitcher, scopeTeam, useMe, useScope, useTeams } from './teams';
 import { Icon, useDismiss } from './components';
 import { offersDownload } from './platform';
-import { Dot, ago, fail, go, readPref, useTick, writePref } from './util';
+import { resetTabs } from './tabs';
+import { Dot, MOD, ago, fail, go, readPref, useTick, writePref } from './util';
 
 // The sidebar: who it's for and how to search, the pages, then the
 // sessions grouped by what they work on. Its right edge resizes it; dragged
@@ -19,7 +20,6 @@ const CLOSED_PREF = 'beethoven.sidebar.closed';
 const MIN = 240, MAX = 420, DEFAULT = 264, SNAP = 160, STEP = 16;
 const clamp = (w: number) => Math.min(MAX, Math.max(MIN, Math.round(w)));
 const NARROW = '(max-width: 760px)';
-const MOD = /Mac|iP/.test(navigator.platform) ? '⌘' : 'Ctrl ';
 const PAGE_LINKS: [string, string][] = [['automations', 'bolt'], ['insights', 'chart'], ['settings', 'gear']];
 
 /** True when a key press is aimed at a text field, not the page. */
@@ -95,7 +95,7 @@ const prNumber = (s: Session) => {
 };
 
 /** True on screens narrow enough for the sidebar to be a drawer. */
-function useNarrow() {
+export function useNarrow() {
   const [narrow, setNarrow] = useState(() => matchMedia(NARROW).matches);
   useEffect(() => {
     const q = matchMedia(NARROW), change = () => setNarrow(q.matches);
@@ -106,7 +106,7 @@ function useNarrow() {
 }
 
 /** The sidebar's width and whether it's closed to the rail, remembered. */
-function useSize() {
+export function useSize() {
   const [width, setWidth] = useState(() => clamp(readPref<number>(WIDTH_PREF) || DEFAULT));
   const [closed, setClosed] = useState(() => readPref<boolean>(CLOSED_PREF) === true);
   const save = (w: number, c: boolean) => {
@@ -119,7 +119,9 @@ function useSize() {
 const initials = (a: Account) =>
   (a.name || a.email).split(/[\s@._-]+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('');
 
-export function Sidebar({ current, account, traces }: { current: string; account: Account | null; traces: boolean }) {
+export function Sidebar({ current, account, traces, size, narrow }: {
+  current: string; account: Account | null; traces: boolean; size: ReturnType<typeof useSize>; narrow: boolean;
+}) {
   const [tab, setTab] = useState<Tab>('active');
   const [palette, setPalette] = useState(false);
   const [envs, setEnvs] = useState<Environment[]>();
@@ -129,8 +131,6 @@ export function Sidebar({ current, account, traces }: { current: string; account
   const me = useMe();
   const active = useSessions(false);
   const archived = useSessions(true, tab === 'archived');
-  const size = useSize();
-  const narrow = useNarrow();
   const rail = size.closed && !narrow; // a drawer always opens in full
   useTick();
   useEffect(() => { get<Environment[]>('/api/environments').then(setEnvs, () => {}); }, [current]);
@@ -174,11 +174,10 @@ export function Sidebar({ current, account, traces }: { current: string; account
   );
   const empty = tab === 'archived' ? 'No archived sessions.' : tab === 'running' ? 'Nothing is running.'
     : me?.onboarding ? 'No sessions yet. Yours will be the first.' : 'No sessions yet.';
-  const style = { '--side-w': size.width + 'px' };
   const resizer = <Resizer {...size} />;
 
   if (rail) return (
-    <nav class="sidebar rail" style={style}>
+    <nav class="sidebar rail">
       {resizer}
       <a class="rail-btn primary" href="#/" title="New session (C)" aria-label="New session"><Icon name="plus" /></a>
       <button type="button" class="rail-btn" title="Search" aria-label="Search" onClick={() => setPalette(true)}><Icon name="search" /></button>
@@ -188,22 +187,22 @@ export function Sidebar({ current, account, traces }: { current: string; account
         const label = name[0].toUpperCase() + name.slice(1);
         return <a key={name} href={'#/' + name} class={'rail-btn' + (current === name ? ' active' : '')} title={label} aria-label={label}><Icon name={icon} /></a>;
       })}
-      <span class="rail-sep" />
-      <button type="button" class="rail-btn" title={`Show sidebar (${MOD}\\)`} aria-label="Show sidebar" onClick={() => size.save(size.width, false)}>
-        <Icon name="sidebar" />{!!running?.length && <span class="rail-badge" title={`${running.length} running`} />}
-      </button>
+      {!!running?.length && (
+        <>
+          <span class="rail-sep" />
+          <button type="button" class="rail-btn" title={`${running.length} running`} aria-label={`Show ${running.length} running`}
+            onClick={() => { setTab('running'); size.save(size.width, false); }}><Icon name="chat" /><span class="rail-badge" /></button>
+        </>
+      )}
       {palette && <Palette envs={envs} close={() => setPalette(false)} />}
     </nav>
   );
 
   return (
-    <nav class="sidebar" style={style}>
+    <nav class="sidebar">
       {resizer}
       <div class="side-head">
-        {teams?.length ? <TeamSwitcher /> : <a class="brand" href="#/">Beethoven</a>}
-        <button type="button" class="btn icon side-hide" title={`Hide sidebar (${MOD}\\)`} aria-label="Hide sidebar"
-          onClick={() => size.save(size.width, true)}><Icon name="sidebar" /></button>
-      </div>
+        {teams?.length ? <TeamSwitcher /> : <a class="brand" href="#/">Beethoven</a>}      </div>
       <div class="side-tools">
         <a class="btn primary block" href="#/"><Icon name="plus" />New session<kbd title="Press C">C</kbd></a>
         <button type="button" class="side-search" onClick={() => setPalette(true)}>
@@ -279,6 +278,7 @@ function Resizer({ width, closed, show, save }: ReturnType<typeof useSize>) {
   const drag = useRef<Drag>();
   const [tip, setTip] = useState<{ y: number; text: string }>();
   const nav = (e: Event) => (e.currentTarget as HTMLElement).parentElement!;
+  const app = (e: Event) => nav(e).parentElement!; // the toolbar follows the width too
   const end = (e: PointerEvent, keep: boolean) => {
     const d = drag.current;
     if (!d) return;
@@ -287,7 +287,7 @@ function Resizer({ width, closed, show, save }: ReturnType<typeof useSize>) {
     nav(e).classList.remove('snapping');
     setTip(undefined);
     const w = keep && !d.snap ? d.width : width;
-    nav(e).style.setProperty('--side-w', w + 'px');
+    app(e).style.setProperty('--side-w', w + 'px');
     if (keep) save(w, d.snap); else show(d.from);
   };
   const move = (e: PointerEvent) => {
@@ -297,7 +297,7 @@ function Resizer({ width, closed, show, save }: ReturnType<typeof useSize>) {
     d.snap = x < SNAP;
     d.width = clamp(x);
     if (d.from) show(d.snap); // from the rail, open in full once past SNAP
-    nav(e).style.setProperty('--side-w', d.width + 'px');
+    app(e).style.setProperty('--side-w', d.width + 'px');
     nav(e).classList.toggle('snapping', d.snap && !d.from);
     const text = d.snap ? (d.from ? '' : 'Release to collapse')
       : x > MAX ? `${MAX}px · max` : x < MIN ? `Release to keep ${MIN}px` : `${d.width}px`;
@@ -346,7 +346,7 @@ function AccountMenu({ account, current }: { account: Account; current: string }
           <a class="menu-item" role="menuitem" href="#/settings/account">Your account</a>
           {offersDownload && <a class="menu-item" role="menuitem" href="#/settings/desktop">Get the desktop app</a>}
           <button type="button" class="menu-item" role="menuitem"
-            onClick={() => api('POST', '/api/auth/logout').then(() => location.reload(), fail)}>Sign out</button>
+            onClick={() => api('POST', '/api/auth/logout').then(() => { resetTabs(); location.reload(); }, fail)}>Sign out</button>
         </div>
       )}
     </div>

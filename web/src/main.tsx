@@ -19,7 +19,9 @@ import { SlackReturn, slackStep } from './slack';
 import { TARGET_PREF, TargetPicker, fromTarget, targetProblem, toTarget, type Pick } from './pickers';
 import { SessionView } from './session';
 import { Settings } from './settings';
-import { Sidebar } from './sidebar';
+import { Sidebar, useNarrow, useSize } from './sidebar';
+import { clearDrafts, hasDraft, replace, useDraft, useTabs } from './tabs';
+import { Toolbar, pageOf } from './toolbar';
 import { GetStarted, Tour, startersFor, unprepared } from './welcome';
 import {
   EffortSelect, ModelField, Seg, Toasts, errText, fail, go, hashParam, modEnter, readPref, setEfforts, title, useRoute, writePref,
@@ -106,8 +108,11 @@ function App({ account }: { account: Account | null }) {
   const route = useRoute();
   const [info, setInfo] = useState<Info>();
   const [drawer, setDrawer] = useState(false);
+  const { active } = useTabs();
+  const size = useSize();
+  const narrow = useNarrow();
   useEffect(() => { get<Info>('/api/info').then(i => { setEfforts(i.efforts); setInfo(i); }, () => {}); }, [route[0]]);
-  useEffect(() => setDrawer(false), [route.join('/')]);
+  useEffect(() => setDrawer(false), [route.join('/'), active]);
 
   const [page, arg] = route;
   const me = useMe();
@@ -123,18 +128,14 @@ function App({ account }: { account: Account | null }) {
   else if (page === 'settings') view = <Settings info={info} route={route.slice(1)} />;
   else if (page === 'welcome') view = <GetStarted info={info} />;
   else view = <NewSession info={info} />;
-  if (page !== 's' && page !== 'welcome') title(page === 'automations' ? 'Automations' : page === 'insights' ? 'Insights'
-    : page === 'settings' ? 'Settings' : page === 'projects' && arg === 'new' ? 'New project' : 'New session');
+  if (page !== 's' && page !== 'welcome') title(pageOf(page)[0]);
 
   return (
-    <div class={'app' + (drawer ? ' drawer-open' : '')}>
-      <header class="topbar">
-        <button class="icon-btn" aria-label="Menu" onClick={() => setDrawer(!drawer)}>☰</button>
-        <a class="brand" href="#/">Beethoven</a>
-      </header>
-      <Sidebar current={page === 's' ? arg : page || ''} account={account} traces={!!info?.traces} />
+    <div class={'app' + (drawer ? ' drawer-open' : '')} style={{ '--side-w': size.width + 'px' }}>
+      <Toolbar sidebar={narrow ? drawer : !size.closed} toggle={() => (narrow ? setDrawer(!drawer) : size.save(size.width, !size.closed))} />
+      <Sidebar size={size} narrow={narrow} current={page === 's' ? arg : page || ''} account={account} traces={!!info?.traces} />
       <div class="scrim" onClick={() => setDrawer(false)} />
-      <main class="main">{view}</main>
+      <main class="main" key={active}>{view}</main>
       {me?.onboarding?.tour && <Tour />}
       <Toasts />
     </div>
@@ -142,7 +143,7 @@ function App({ account }: { account: Account | null }) {
 }
 
 function NewSession({ info }: { info?: Info }) {
-  const [target, setTarget] = useState<Pick>(() => {
+  const [target, setTarget] = useDraft<Pick>('target', () => {
     const p = readPref<Pick>(TARGET_PREF);
     return { ...fromTarget(p), kind: ['scratch', 'repos', 'env'].includes(p?.kind as string) ? p!.kind : 'scratch' };
   });
@@ -150,10 +151,10 @@ function NewSession({ info }: { info?: Info }) {
   // A first session: what the invitation suggested, waiting in the prompt.
   const first = !!me?.onboarding && !me.onboarding.started;
   const [opened] = useState(() => first && !!hashParam('first')); // from getting started
-  const [prompt, setPrompt] = useState(() => (opened && me?.onboarding?.prompt) || '');
-  const [mode, setMode] = useState<'work' | 'quick'>(first ? 'quick' : 'work'); // first sessions look around
-  const [model, setModel] = useState('');
-  const [effort, setEffort] = useState('');
+  const [prompt, setPrompt] = useDraft('prompt', () => (opened && me?.onboarding?.prompt) || '');
+  const [mode, setMode] = useDraft<'work' | 'quick'>('mode', () => (first ? 'quick' : 'work')); // first sessions look around
+  const [model, setModel] = useDraft('model', () => '');
+  const [effort, setEffort] = useDraft('effort', () => '');
   const [busy, setBusy] = useState(false);
   const teams = useTeams();
   const [envs, setEnvs] = useState<Environment[]>();
@@ -161,14 +162,14 @@ function NewSession({ info }: { info?: Info }) {
   const admins = useAdmins(!!info && !info.anthropic && !me?.admin);
   const [scope] = useScope();
   // The team the session belongs to: the switcher's, else the person's default.
-  const [team, setTeam] = useState<string>();
-  const [visibility, setVisibility] = useState<Visibility | ''>('');
+  const [team, setTeam] = useDraft<string | undefined>('team', () => undefined);
+  const [visibility, setVisibility] = useDraft<Visibility | ''>('visibility', () => '');
   const mine = teams?.filter(t => !t.archived_at && (t.role || me?.admin)) || [];
   const usable = (id?: string) => !!id && mine.some(t => t.id === id);
   const chosen = team ?? (scope === 'workspace' ? WORKSPACE : usable(scopeTeam(scope)) ? scopeTeam(scope)
     : usable(me?.default_team_id) ? me!.default_team_id : '');
   const teamObj = teams?.find(t => t.id === chosen);
-  const keep = useRef(opened); // getting started chose the first session's project: keep it until the team changes
+  const keep = useRef(opened || hasDraft('target')); // getting started, or the person, chose the project: keep it until the team changes
   useEffect(() => { // a team's default project
     if (!teamObj?.default_environment_id) return;
     if (keep.current) { keep.current = false; return; }
@@ -196,6 +197,7 @@ function NewSession({ info }: { info?: Info }) {
       }, f.files));
       writePref(TARGET_PREF, target);
       if (me?.onboarding && !me.onboarding.started) get<AuthState>('/api/auth').then(setMe, () => {}); // it counts as their first
+      clearDrafts();
       go('/s/' + r.session.id);
     } catch (e) {
       fail(e);
@@ -293,7 +295,7 @@ function NewSession({ info }: { info?: Info }) {
 
 /** Sends an old link on to where its page lives now. */
 function Moved({ to }: { to: string }) {
-  useEffect(() => { location.replace('#' + to); }, [to]);
+  useEffect(() => replace(to), [to]);
   return null;
 }
 

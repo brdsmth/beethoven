@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { attachmentURL, type Attachment } from './api';
+import { useDraft } from './tabs';
 import { toast } from './util';
 
 // What the server accepts with one prompt.
@@ -15,7 +16,7 @@ export function bytes(n: number) {
 /** Files waiting to go with a prompt: picked, pasted, or dropped anywhere
  * on the page; `over` is true while files are dragged over it. */
 export function useFiles() {
-  const [files, setFiles] = useState<File[]>([]);
+  const [files, setFiles] = useDraft<File[]>('files', () => []);
   const [over, setOver] = useState(false);
   const cur = useRef(files);
   const set = (next: File[]) => { cur.current = next; setFiles(next); };

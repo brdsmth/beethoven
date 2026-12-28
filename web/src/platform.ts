@@ -29,6 +29,20 @@ export function show() {
   app?.show();
 }
 
+/** Whether the UI's toolbar is also the window's title bar. The styles read
+ * it from the page, and an app newer than the server sees it's missing. */
+if (app?.titleBar) document.documentElement.dataset.titlebar = '';
+
+/** Follows the app's menu; a browser's has nothing to say. */
+export const onCommand = (run: (name: string) => void) => app?.onCommand?.(run);
+
+/** Closes the app's window, after its last tab. */
+export const closeWindow = () => { app?.closeWindow?.(); };
+
+/** Where open tabs are kept: with the app, which has one window, or with
+ * the browser tab they're in, as another has its own. */
+export const tabStorage = () => (app ? localStorage : sessionStorage);
+
 /** Notifications are on until turned off in the desktop app, and off until
  * turned on in a browser, which has to ask first. */
 export const notifyByDefault = !!app;

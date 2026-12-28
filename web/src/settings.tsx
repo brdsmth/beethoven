@@ -15,6 +15,7 @@ import { NewTeam, TeamPage, TeamsIndex, useMe } from './teams';
 import { SecretsPage } from './secrets';
 import { SlackPage } from './slack';
 import { ConfirmButton, EffortSelect, Group, Head, ModelField, SaveBar, errText, fail, num, str, toast, useLoad } from './util';
+import { replace } from './tabs';
 
 const SECTIONS: [string, [string, string][]][] = [
   ['You', [['account', 'Account'], ['github', 'GitHub'], ['notifications', 'Notifications'],
@@ -29,7 +30,7 @@ export function Settings({ info, route }: { info?: Info; route: string[] }) {
   const [section, id, tab] = route;
   const me = useMe();
   useEffect(() => { // wide screens open a section; narrow ones show the list first
-    if (!section && !matchMedia('(max-width: 900px)').matches) location.replace('#/settings/general');
+    if (!section && !matchMedia('(max-width: 900px)').matches) replace('/settings/general');
   }, [section]);
   const body = section === 'account' ? <AccountPage />
     : section === 'teams' ? (id === 'new' ? <NewTeam /> : id ? <TeamPage key={id} slug={id} tab={tab} /> : <TeamsIndex />)
