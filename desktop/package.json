@@ -1,7 +1,7 @@
 {
   "name": "beethoven-desktop",
   "productName": "Beethoven",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Beethoven's desktop app: a window onto any Beethoven server",
   "author": "Beethoven",
   "license": "MIT",
