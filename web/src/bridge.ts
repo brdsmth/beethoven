@@ -11,4 +11,11 @@ export interface DesktopBridge {
   openInBrowser(url: string): Promise<void>;
   /** Brings the app's window forward. */
   show(): Promise<void>;
+  /** Closes the app's window, as its own close button does. */
+  closeWindow?(): Promise<void>;
+  /** Set when the window has no title bar, so the UI's toolbar is it. */
+  titleBar?: true;
+  /** Calls run with what the app's menu asks of the tabs, such as
+   * "new-tab", until the function it returns is called. */
+  onCommand?(run: (name: string) => void): () => void;
 }

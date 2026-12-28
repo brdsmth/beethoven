@@ -7,6 +7,7 @@ import { useDismiss } from './components';
 import { Cost, People, Pulls, ReliabilityTab, Usage } from './insights-tabs';
 import { useMe, useTeams } from './state';
 import { Seg, errText, plural, readPref, useRoute, useTick, writePref } from './util';
+import { replace } from './tabs';
 
 // How sessions go, in tabs: an overview led by quality (cycles and the
 // first-try rate), then usage, cost, pull requests, people and, for admins,
@@ -70,7 +71,7 @@ export function Insights() {
 
   const path = (t: string) => `#/insights${t ? '/' + t : ''}?${query(f)}`;
   const here = () => location.hash.startsWith('#/insights');
-  useEffect(() => { if (here()) history.replaceState(null, '', path(tab)); }, [f, tab]);
+  useEffect(() => { if (here()) replace(path(tab).slice(1)); }, [f, tab]);
   // A link followed from here names its own filters.
   useEffect(() => {
     const follow = () => { if (here()) setF(p => { const n = readFilters(); return query(n) === query(p) ? p : n; }); };

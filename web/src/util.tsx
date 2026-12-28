@@ -2,6 +2,10 @@ import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { get, type RepoRef } from './api';
 import { Select } from './components';
+import { nameTab } from './tabs';
+
+/** The key that goes with a shortcut's letter, as people know it. */
+export const MOD = /Mac|iP/.test(navigator.platform) ? '⌘' : 'Ctrl ';
 
 export function useRoute(): string[] {
   const [hash, setHash] = useState(location.hash);
@@ -18,8 +22,12 @@ export const hashParam = (name: string) => new URLSearchParams(location.hash.spl
 
 export const go = (path: string) => { location.hash = path; };
 
-// title sets the browser tab title, "Beethoven | page".
-export const title = (page?: string) => { document.title = page ? `Beethoven | ${page}` : 'Beethoven'; };
+/** Names the page, in the browser's tab ("Beethoven | page") and in ours;
+ * while it's loading, ours keeps any name it had. */
+export const title = (page?: string, loading = false) => {
+  document.title = page ? `Beethoven | ${page}` : 'Beethoven';
+  if (page) nameTab(page, loading);
+};
 
 /** Re-renders the caller periodically so relative times stay fresh. */
 export function useTick(ms = 30000) {

@@ -14,6 +14,7 @@ import { Feed, openTerminal, type Term } from './terminal';
 import { ShownCard, Viewer, ViewerContext, type Shown } from './viewer';
 import { StageTracker, WorkRequest } from './work';
 import { Chip, Dot, MODELS, Spinner, ago, dur, effortLevels, fail, modEnter, money, title, useLoad, useTick } from './util';
+import { useDraft } from './tabs';
 
 type End = { id: string; status: string; error?: string; cost_usd: number; duration_ms?: number };
 type Group = { id: string; items: Ev[] };
@@ -135,7 +136,7 @@ export function SessionView({ id }: { id: string }) {
     return () => { stop(); off(); cancelAnimationFrame(raf); };
   }, [id]);
 
-  useEffect(() => title(m.session?.title || 'Session'));
+  useEffect(() => title(m.session?.title || 'Session', !m.session));
   useLayoutEffect(() => {
     const el = scroller.current;
     if (el && stick.current) el.scrollTop = el.scrollHeight;
@@ -552,7 +553,7 @@ function Footer({ end }: { end: End }) {
  * queued behind it, then one card with the text, files and the model and
  * effort for this prompt. */
 function Composer({ m, s, prs }: { m: Model; s: Session; prs: PullRequest[] }) {
-  const [text, setText] = useState('');
+  const [text, setText] = useDraft('text', () => '');
   const [model, setModel] = useState('');
   const [effort, setEffort] = useState('');
   const [busy, setBusy] = useState(false);
